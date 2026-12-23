@@ -1,0 +1,22 @@
+#include <windows.h>
+1 ICON "GuitarraSC.ico"
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION GSC_RC_VERSION
+PRODUCTVERSION GSC_RC_VERSION
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "0c0a04b0"
+    BEGIN
+      VALUE "FileDescription", "GuitarraSC"
+      VALUE "ProductName", "GuitarraSC"
+      VALUE "OriginalFilename", "GuitarraSC.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0c0a, 1200
+  END
+END

@@ -1,0 +1,77 @@
+# Plan de GuitarraSC
+
+Procesador de guitarra y bajo para Windows. Carga capturas NAM y respuestas de cabina, trae amplificadores y efectos propios y está pensado para tocar en vivo. Se entrega como aplicación independiente y como plugin VST3, para poder abrirlo en LiveStageHost, REAPER u otro DAW.
+
+## Qué se toma de cada referencia
+
+| Referencia | Qué se revisó | Qué se lleva a GuitarraSC |
+|---|---|---|
+| Tonocracy | Guía de inicio rápido oficial | Ventana con biblioteca, cadena de señal, panel del amplificador y parámetros. Entrada y salida globales que no se guardan en el preset. Ajuste del nivel de la interfaz en dBu. Compresión de altavoz también para capturas NAM. Grabación de la salida. |
+| Neural Amp Modeler | Código de NeuralAmpModelerCore 0.6.2 | Motor oficial para archivos `.nam` A1 y A2, con normalización de volumen y calibración de entrada. |
+| TONE3000 | Guía del plugin | Cadena de mosaicos, puerta de ruido con expansor antes del primer bloque y arrastrar archivos o carpetas. |
+| ToneGrid | Página oficial y reseñas | Pedalera en una sola vista, capturas NAM como pedal, ambiente con cola al cambiar de preset y MIDI Learn. |
+| Infinite | No se encontró un producto con ese nombre | Pendiente de que se confirme a cuál se refiere. |
+
+No se copian marcas, gráficos, presets ni capturas de esas aplicaciones.
+
+## Decisiones
+
+1. **C++20, JUCE 8.0.12 y NeuralAmpModelerCore 0.6.2.** Es la misma base de LiveStageHost y compila con las herramientas ya instaladas. El audio de guitarra necesita ASIO y latencia baja, algo que una página web no ofrece.
+2. **Un motor, dos formatos.** `Engine` no conoce la interfaz ni el formato. La aplicación y el VST3 lo usan igual.
+3. **El hilo de audio no reserva memoria, no espera candados y no lee archivos.** Las cadenas nuevas se construyen fuera, se publican con un puntero atómico y las viejas se destruyen en el hilo de mensajes.
+4. **Cambio de preset sin corte.** La cadena anterior deja de recibir señal y conserva las colas de delay y reverb mientras entra la nueva.
+5. **Suena sin descargas.** Los amplificadores y cabinas incluidos son modelos propios calculados en la aplicación. Las capturas NAM las agrega el usuario.
+6. **Presets en JSON**, uno por archivo, con cuatro escenas cada uno.
+
+## Cadena
+
+```
+Entrada (canal, nivel, calibración dBu) → Puerta → [hasta 14 bloques en cualquier orden] → Salida (nivel, limitador)
+                     └→ Afinador
+```
+
+| Grupo | Bloques |
+|---|---|
+| Dinámica | Compresor, Volumen |
+| Ganancia | Boost, Overdrive, Distorsión, Fuzz, Captura NAM |
+| Amplificador | Amplificador propio con cuatro voces, Captura NAM |
+| Cabina | Cuatro cabinas propias, IR en WAV |
+| Tono | Ecualizador paramétrico, Wah |
+| Modulación | Chorus, Flanger, Phaser, Trémolo |
+| Tiempo | Delay, Reverb con brillo de octava |
+| Afinación | Transpositor |
+
+## Fases
+
+### Fase 1. Base utilizable (hecha en la versión 0.1.0)
+
+- Motor, bloques, puerta, afinador, presets, escenas y biblioteca.
+- Interfaz con cadena, panel de bloque, biblioteca, afinador y vista Escenario.
+- MIDI: Program Change para presets y MIDI Learn para controles.
+- Grabación de la salida a WAV.
+- Aplicación independiente y VST3.
+- Pruebas automáticas de audio, del VST3 cargado en un anfitrión y capturas de pantalla de la interfaz.
+
+Falta comprobar con una guitarra real: el tono de los presets de fábrica se niveló con mediciones y señal sintética, no de oído.
+
+### Fase 2. Con guitarra e interfaz reales
+
+- Medir latencia de ida y vuelta por interfaz y ajustar los presets de fábrica de oído.
+- Rutas en paralelo con dos amplificadores.
+- Repertorios y enlace con LiveStageHost y SecuenciasSC.
+- Deshacer y rehacer.
+
+### Fase 3. Biblioteca en línea y práctica
+
+- Buscar y descargar desde TONE3000 dentro de la aplicación. Necesita registrar la app y aceptar sus condiciones de API.
+- Looper y pistas de acompañamiento.
+- Instalador firmado y versión para Android o iPad, según interés.
+
+## Riesgos
+
+| Riesgo | Cómo se trata |
+|---|---|
+| JUCE no admite oficialmente MinGW | Parche pequeño ya usado en LiveStageHost. El CMake deja abierta la opción de MSVC. |
+| Capturas pesadas en equipos modestos | Medidor de CPU visible y prueba de rendimiento con modelos A1 y A2. |
+| Realimentación por el micrófono del portátil | La entrada arranca apagada y se vuelve a apagar si cambia el aparato de entrada. |
+| Licencias | JUCE es AGPLv3 o comercial. NAM Core es MIT y Eigen es MPL2. Ver `THIRD_PARTY.md`. |

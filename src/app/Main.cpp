@@ -1,0 +1,201 @@
+#include "ui/MainView.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+#if JUCE_WINDOWS
+ #include <windows.h>
+#endif
+
+using namespace juce;
+
+namespace
+{
+// Une la interfaz de audio y los puertos MIDI con el motor.
+class AudioHost final : private AudioIODeviceCallback, private MidiInputCallback
+{
+public:
+    explicit AudioHost (gsc::Rig& r) : rig (r) {}
+    ~AudioHost() override { stop(); }
+
+    String start (const XmlElement* saved)
+    {
+        String error;
+        if (saved != nullptr) error = devices.initialise (2, 2, saved, true);
+        else
+        {
+            // Primera vez: Windows Audio en modo de baja latencia y bloques cortos.
+            devices.initialise (0, 0, nullptr, false);
+            for (auto* t : devices.getAvailableDeviceTypes()) if (t->getTypeName() == "Windows Audio (Low Latency Mode)") devices.setCurrentAudioDeviceType (t->getTypeName(), false);     // sin marcarlo como elegido: si no, se guardaría una interfaz vacía
+            AudioDeviceManager::AudioDeviceSetup s; s.sampleRate = 48000; s.bufferSize = 128;
+            // Con los nombres puestos se abre a la primera. Sin ellos JUCE prueba parejas y cada intento puede costar casi un segundo.
+            if (auto* t = devices.getCurrentDeviceTypeObject()) { s.outputDeviceName = t->getDeviceNames (false)[t->getDefaultDeviceIndex (false)]; s.inputDeviceName = t->getDeviceNames (true)[t->getDefaultDeviceIndex (true)]; }
+            error = devices.initialise (2, 2, nullptr, true, {}, &s);
+            if (error.isNotEmpty() || devices.getCurrentAudioDevice() == nullptr) { s.outputDeviceName = s.inputDeviceName = {}; error = devices.initialise (2, 2, nullptr, true, {}, &s); }
+        }
+        devices.addAudioCallback (this); devices.addMidiInputDeviceCallback ({}, this);
+        return error;
+    }
+    void stop() { devices.removeMidiInputDeviceCallback ({}, this); devices.removeAudioCallback (this); devices.closeAudioDevice(); }
+
+    AudioDeviceManager devices;
+    String inputDevice;                     // aparato con el que se activó la entrada
+    std::atomic<int> callbacks { 0 };
+
+private:
+    void audioDeviceAboutToStart (AudioIODevice* d) override
+    {
+        // Si la interfaz se desconecta, Windows pasa al micrófono del equipo. La entrada se apaga para que no acople por los altavoces.
+        if (const auto now = devices.getAudioDeviceSetup().inputDeviceName; now != inputDevice) { rig.engine.inputEnabled = false; inputDevice = now; }
+        if (MessageManager::getInstance()->isThisTheMessageThread()) rig.reprepare (d->getCurrentSampleRate(), d->getCurrentBufferSizeSamples());
+        else rig.engine.prepare (d->getCurrentSampleRate(), d->getCurrentBufferSizeSamples());
+    }
+    void audioDeviceStopped() override {}
+    void audioDeviceIOCallbackWithContext (const float* const* in, int numIn, float* const* out, int numOut, int n, const AudioIODeviceCallbackContext&) override { callbacks.fetch_add (1, std::memory_order_relaxed); rig.engine.process (in, numIn, out, numOut, n); }
+    void handleIncomingMidiMessage (MidiInput*, const MidiMessage& m) override { rig.midiIn (m); }
+    gsc::Rig& rig;
+};
+
+struct Window final : DocumentWindow
+{
+    explicit Window (std::unique_ptr<gsc::MainView> v) : DocumentWindow ("GuitarraSC", gsc::colours::stage, allButtons)
+    {
+        setUsingNativeTitleBar (true); v->onStage = [this] (bool on) { MessageManager::callAsync ([safe = SafePointer<Window> (this), on] { if (safe) safe->setFullScreen (on); }); };
+        setContentOwned (v.release(), true); setResizable (true, true); setResizeLimits (1040, 660, 4000, 3000);
+    }
+    void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
+};
+
+
+String spanish()
+{
+    static constexpr std::pair<const char*, const char*> words[] {
+        { "none", "ninguna" }, { "Audio device type:", "Tipo de audio:" }, { "Device:", "Interfaz:" }, { "Output:", "Salida:" }, { "Input:", "Entrada:" }, { "Test", "Probar" }, { "Plays a test tone", "Suena un tono de prueba" },
+        { "Sample rate:", "Frecuencia:" }, { "Audio buffer size:", "Tamaño de bloque:" }, { "Active output channels:", "Canales de salida:" }, { "Active input channels:", "Canales de entrada:" },
+        { "(no audio output channels found)", "(no hay canales de salida)" }, { "(no audio input channels found)", "(no hay canales de entrada)" }, { "Control Panel", "Panel del controlador" }, { "Opens the device's own control panel", "Abre el panel del propio controlador" },
+        { "Reset Device", "Reiniciar interfaz" }, { "Resets the audio interface - sometimes needed after changing a device's properties in its custom control panel", "Reinicia la interfaz. A veces hace falta tras cambiar algo en su panel" },
+        { "Show advanced settings...", "Más opciones..." }, { "Error when trying to open audio device!", "No se pudo abrir la interfaz de audio" }, { "No MIDI inputs available", "No hay entradas MIDI" }, { "Active MIDI inputs:", "Entradas MIDI:" },
+        { "OK", "Aceptar" }, { "Cancel", "Cancelar" }, { "Yes", "Sí" }, { "No", "No" }, { "cut", "cortar" }, { "copy", "copiar" }, { "paste", "pegar" }, { "delete", "borrar" }, { "select all", "seleccionar todo" }, { "undo", "deshacer" }, { "redo", "rehacer" } };
+    String s ("language: Spanish\n"); for (auto& [en, es] : words) s << String (en).quoted() << " = " << gsc::u8 (es).quoted() << "\n"; return s;
+}
+} // namespace
+
+class GuitarraApp final : public JUCEApplication
+{
+public:
+    const String getApplicationName() override { return "GuitarraSC"; }
+    const String getApplicationVersion() override { return GSC_VERSION; }
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().trimStart().startsWith ("--"); }      // los modos de consola no abren ventana
+    void anotherInstanceStarted (const String&) override { if (window) window->toFront (true); }
+
+    void initialise (const String&) override
+    {
+       #if JUCE_WINDOWS && defined (__AVX2__)
+        // SystemStats::hasAVX2() de JUCE responde siempre que no con MinGW; se pregunta al compilador.
+       #if defined (__clang__) || defined (__GNUC__)
+        __builtin_cpu_init(); const bool supported = __builtin_cpu_supports ("avx2") && __builtin_cpu_supports ("fma");
+       #else
+        const bool supported = SystemStats::hasAVX2();
+       #endif
+        if (! supported) { MessageBoxW (nullptr, L"GuitarraSC necesita un procesador con AVX2 (Intel de 4.ª generación o AMD Ryzen en adelante).", L"GuitarraSC", MB_ICONERROR); quit(); return; }
+       #endif
+        LocalisedStrings::setCurrentMappings (new LocalisedStrings (spanish(), false));     // textos propios de JUCE: selector de audio y diálogos
+        const auto args = getCommandLineParameterArray();
+        if (args.size() >= 2 && args[0] == "--capturas") { setApplicationReturnValue (screenshots (File::getCurrentWorkingDirectory().getChildFile (args[1].unquoted()))); quit(); return; }
+        if (args.size() >= 3 && args[0] == "--procesar") { setApplicationReturnValue (render (args)); quit(); return; }
+
+        if (args.size() >= 2 && args[0] == "--interfaces") { setApplicationReturnValue (report (File::getCurrentWorkingDirectory().getChildFile (args[1].unquoted()))); quit(); return; }
+
+        settings = std::make_unique<PropertiesFile> (gsc::settingsOptions ("GuitarraSC"));
+        engine = std::make_unique<gsc::Engine>(); engine->prepare (48000, 128); loadGlobals();
+        rig = std::make_unique<gsc::Rig> (*engine, gsc::defaultLibrary(), settings.get()); audio = std::make_unique<AudioHost> (*rig); audio->inputDevice = settings->getValue ("entrada_aparato");
+
+        int first = 0; const auto last = settings->getValue ("ultimo_preset"); for (int i = 0; i < (int) rig->presets().size(); ++i) if (rig->presets()[(size_t) i].name == last) first = i; rig->loadPreset (first);
+        window = std::make_unique<Window> (std::make_unique<gsc::MainView> (*rig, &audio->devices));
+        if (! window->restoreWindowStateFromString (settings->getValue ("ventana"))) window->centreWithSize (1240, 780);
+        window->setVisible (true);
+        Timer::callAfterDelay (80, [this] { if (audio != nullptr) openAudio(); });      // abrir la interfaz puede tardar segundos: primero, la ventana
+    }
+    void openAudio()
+    {
+        const auto saved = settings->getXmlValue ("audio"); const auto error = audio->start (saved.get());
+        if (error.isNotEmpty()) AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::WarningIcon).withTitle ("No se pudo abrir el audio").withMessage (error + gsc::u8 ("\n\nElige otra interfaz en Audio.")).withButton ("Entendido"), nullptr);
+    }
+
+    void shutdown() override
+    {
+        if (settings != nullptr && audio != nullptr)
+        {
+            if (const auto xml = audio->devices.createStateXml()) settings->setValue ("audio", xml.get());
+            settings->setValue ("entrada_aparato", audio->inputDevice);
+            if (window != nullptr && ! window->isFullScreen()) settings->setValue ("ventana", window->getWindowStateAsString());
+            saveGlobals();
+        }
+        if (audio) audio->stop(); if (engine) engine->stopRecording();
+        window.reset(); audio.reset(); rig.reset(); engine.reset(); if (settings) settings->saveIfNeeded(); settings.reset();
+    }
+    void systemRequestedQuit() override
+    {
+        if (rig == nullptr || ! rig->isModified()) { quit(); return; }
+        AlertWindow::showAsync (MessageBoxOptions().withIconType (MessageBoxIconType::QuestionIcon).withTitle ("Cambios sin guardar").withMessage (gsc::u8 ("El preset «") + rig->name() + gsc::u8 ("» tiene cambios. Si sales ahora se pierden.")).withButton ("Volver").withButton ("Salir sin guardar"), [this] (int r) { if (r != 1) quit(); });
+    }
+
+private:
+    void loadGlobals()
+    {
+        auto& e = *engine; auto& s = *settings; e.inputEnabled = s.getBoolValue ("entrada_activada", false); e.inputChannel = std::clamp (s.getIntValue ("entrada_canal", 0), 0, 2);
+        const auto f = [&] (const char* k, std::atomic<float>& a, float lo, float hi) { a = std::clamp ((float) s.getDoubleValue (k, a.load()), lo, hi); };
+        f ("entrada_db", e.inputGainDb, -24, 24); f ("interfaz_dbu", e.interfaceDbu, 0, 24); f ("salida_db", e.outputGainDb, -40, 12); f ("puerta_umbral", e.gateThresholdDb, -90, -20); f ("puerta_cierre", e.gateReleaseMs, 10, 600);
+        e.gateOn = s.getBoolValue ("puerta", true); e.limiterOn = s.getBoolValue ("proteccion", true);
+    }
+    void saveGlobals()
+    {
+        auto& e = *engine; auto& s = *settings; s.setValue ("entrada_activada", e.inputEnabled.load()); s.setValue ("entrada_canal", e.inputChannel.load()); s.setValue ("entrada_db", e.inputGainDb.load()); s.setValue ("interfaz_dbu", e.interfaceDbu.load());
+        s.setValue ("salida_db", e.outputGainDb.load()); s.setValue ("puerta_umbral", e.gateThresholdDb.load()); s.setValue ("puerta_cierre", e.gateReleaseMs.load()); s.setValue ("puerta", e.gateOn.load()); s.setValue ("proteccion", e.limiterOn.load());
+    }
+
+    // GuitarraSC --procesar entrada.wav salida.wav [nombre del preset o archivo .gsc]
+    static int render (const StringArray& args)
+    {
+        const auto cwd = File::getCurrentWorkingDirectory(); AudioFormatManager formats; formats.registerBasicFormats();
+        std::unique_ptr<AudioFormatReader> reader (formats.createReaderFor (cwd.getChildFile (args[1].unquoted()))); if (reader == nullptr) return 2;
+        gsc::Engine e; e.prepare (reader->sampleRate, 256); gsc::Rig r (e, gsc::defaultLibrary(), nullptr); const auto wanted = args.size() > 3 ? args[3].unquoted() : String(); bool ok = false;
+        if (cwd.getChildFile (wanted).existsAsFile()) ok = r.loadJson (cwd.getChildFile (wanted).loadFileAsString(), true);
+        else for (auto& p : r.presets()) if (! ok && (wanted.isEmpty() || p.name.equalsIgnoreCase (wanted))) ok = r.loadJson (p.isFactory() ? p.factoryJson : p.file.loadFileAsString(), true);
+        if (! ok) return 3;
+        const int total = (int) reader->lengthInSamples, tail = (int) (reader->sampleRate * 3); AudioBuffer<float> in ((int) reader->numChannels, total + tail), out (2, total + tail); in.clear(); reader->read (&in, 0, total, 0, true, true);
+        for (int p = 0; p < total + tail; p += 256) { const int n = std::min (256, total + tail - p); const float* i[] { in.getReadPointer (0, p), in.getReadPointer (in.getNumChannels() > 1 ? 1 : 0, p) }; float* o[] { out.getWritePointer (0, p), out.getWritePointer (1, p) }; e.process (i, 2, o, 2, n); }
+        const auto target = cwd.getChildFile (args[2].unquoted()); target.deleteFile(); std::unique_ptr<OutputStream> s (target.createOutputStream()); if (s == nullptr) return 4; WavAudioFormat wav;
+        auto w = wav.createWriterFor (s, AudioFormatWriterOptions().withSampleRate (reader->sampleRate).withNumChannels (2).withBitsPerSample (24)); return w != nullptr && w->writeFromAudioSampleBuffer (out, 0, total + tail) ? 0 : 5;
+    }
+
+    // Escribe qué interfaces ve la aplicación y cuál abre por defecto. Sirve para pedir ayuda con un equipo que no suena.
+    static int report (const File& target)
+    {
+        const auto t0 = Time::getMillisecondCounterHiRes(); gsc::Engine e; e.prepare (48000, 128); const auto lib = File::createTempFile ("gsc_interfaces"); gsc::Rig r (e, lib, nullptr); AudioHost host (r); const auto error = host.start (nullptr); const auto opened = Time::getMillisecondCounterHiRes() - t0; String s;
+        host.callbacks = 0; MessageManager::getInstance()->runDispatchLoopUntil (1000); const int calls = host.callbacks;
+        for (auto* t : host.devices.getAvailableDeviceTypes()) s << t->getTypeName() << "\n  Salidas: " << t->getDeviceNames (false).joinIntoString (" | ") << "\n  Entradas: " << t->getDeviceNames (true).joinIntoString (" | ") << "\n";
+        s << "\nAbierta en " << roundToInt (opened) << " ms. Error: " << (error.isEmpty() ? String ("ninguno") : error) << "\n";
+        if (auto* d = host.devices.getCurrentAudioDevice()) { const auto setup = host.devices.getAudioDeviceSetup(); s << d->getTypeName() << ": " << setup.outputDeviceName << " / " << setup.inputDeviceName << "\n" << d->getCurrentSampleRate() << " Hz, bloque " << d->getCurrentBufferSizeSamples() << ", latencia declarada " << d->getInputLatencyInSamples() << " + " << d->getOutputLatencyInSamples() << " muestras, cortes " << d->getXRunCount() << "\nLlamadas en un segundo: " << calls << "\n"; }
+        host.stop(); lib.deleteRecursively(); return target.replaceWithText (s) && calls > 0 ? 0 : 1;
+    }
+
+    // Dibuja las pantallas a PNG sin abrir ventana ni tocar el audio. La usan las pruebas y el README.
+    static int screenshots (const File& dir)
+    {
+        dir.createDirectory(); const auto lib = File::createTempFile ("gsc_capturas"); lib.createDirectory(); int written = 0;
+        {
+            gsc::Engine e; e.prepare (48000, 128); gsc::Rig r (e, lib, nullptr); AudioDeviceManager none; gsc::MainView v (r, &none); double phase = 0; auto* mm = MessageManager::getInstance();
+            const auto feed = [&] (double hz, int ms) { std::vector<float> x (128), l (128), rr (128); for (int b = 0; b < ms * 48 / 128; ++b) { for (auto& a : x) { phase += hz / 48000; a = (float) (0.16 * std::sin (MathConstants<double>::twoPi * phase) + 0.08 * std::sin (MathConstants<double>::twoPi * phase * 2)); } const float* i[] { x.data() }; float* o[] { l.data(), rr.data() }; e.process (i, 1, o, 2, 128); } };
+            const auto shot = [&] (const char* name, int w, int h) { v.setSize (w, h); feed (110, 400); for (int i = 0; i < 12; ++i) { feed (110, 30); v.tick(); } mm->runDispatchLoopUntil (20); const auto img = v.createComponentSnapshot (v.getLocalBounds()); const auto f = dir.getChildFile (String (name) + ".png"); f.deleteFile(); FileOutputStream s (f); if (s.openedOk() && PNGImageFormat().writeImageToStream (img, s) && img.getWidth() == w) ++written; };
+            const auto preset = [&] (const char* name) { for (int i = 0; i < (int) r.presets().size(); ++i) if (r.presets()[(size_t) i].name == gsc::u8 (name)) { r.loadPreset (i); mm->runDispatchLoopUntil (300); return; } };
+            const auto pick = [&] (const char* type) { for (auto& s : r.slots()) if (std::strcmp (s.type->id, type) == 0) { v.selectForTest ({ gsc::Selection::Kind::block, s.uid }); return; } };
+            using Page = gsc::MainView::Page;
+            r.loadPreset (2); mm->runDispatchLoopUntil (300); shot ("01-principal", 1240, 780); pick ("delay"); shot ("02-delay", 1240, 780); pick ("cabina"); shot ("03-cabina", 1240, 780);
+            preset ("Ritmo moderno"); pick ("eq"); shot ("04-ecualizador", 1240, 780); preset ("Lienzo para NAM"); pick ("nam"); shot ("05-nam", 1240, 780); preset ("Solo cantado"); pick ("overdrive"); shot ("06-pedal", 1240, 780);
+            v.selectForTest ({ gsc::Selection::Kind::input, 0 }); shot ("07-entrada", 1240, 780); v.setPage (Page::tuner); shot ("08-afinador", 1240, 780); v.setPage (Page::stage); shot ("09-escenario", 1366, 768); v.setPage (Page::audio); shot ("10-audio", 1240, 780); v.setPage (Page::rig);
+            e.inputEnabled = false; preset ("Cristal limpio"); while (r.canAdd()) r.addBlock (r.slots().size() % 2 ? "phaser" : "boost", 1); pick ("compresor"); for (int i = 0; i < 20; ++i) v.tick(); shot ("11-minima-llena", 1040, 660); e.inputEnabled = true;
+        }
+        lib.deleteRecursively(); return written == 11 ? 0 : 1;
+    }
+
+    std::unique_ptr<PropertiesFile> settings; std::unique_ptr<gsc::Engine> engine; std::unique_ptr<gsc::Rig> rig; std::unique_ptr<AudioHost> audio; std::unique_ptr<Window> window;
+};
+START_JUCE_APPLICATION (GuitarraApp)
