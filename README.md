@@ -14,16 +14,24 @@ Procesador de guitarra y bajo para Windows. Carga capturas de [Neural Amp Modele
 - **Cabinas** incluidas o tus propias IR en WAV, AIFF o FLAC.
 - **16 presets de fábrica** que suenan sin descargar nada.
 - **Ocho escenas con nombre por preset** (Verso, Coro, Puente…). Cada una recuerda qué bloques suenan y sus valores. Al cambiar, el delay y la reverb terminan su cola.
-- **Pedalera de ocho pulsadores con tres modos:** Pedales, Escenas y Presets.
+- **Pedalera de ocho pulsadores siempre a la vista**, con tres modos: Pedales, Escenas y Presets. **En vivo** la pone a pantalla completa.
 - **Afinador, tempo por toques, grabación a WAV** y puerta de ruido.
 - **MIDI.** Aprende CC, notas y cambios de programa. Con clic derecho en una perilla la asignas a un pedal; los pulsadores se enseñan en **Audio**.
 
-![Vista Escenario en modo Pedales](docs/escenario.png)
+![En vivo, en modo Pedales](docs/en-vivo.png)
+
+## La ventana
+
+- **Arriba, la cadena.** Haz clic en un aparato para abrir sus controles y en su pulsador para encenderlo o apagarlo. Arrástralo para moverlo y pulsa **+** para agregar otro. A los lados están los niveles de entrada y salida.
+- **Abajo, la pedalera.** Los controles del aparato elegido ocupan su sitio; **Listo** o Esc la devuelven. **Ocultar** deja más espacio a la cadena.
+- **La biblioteca** se abre con el nombre del preset, con su botón o con la tecla B. Tiene presets, capturas NAM, IR y bloques; los tres últimos se arrastran a la cadena. El código de cada preset, como 1C, es su banco y su pulsador.
+
+![Biblioteca abierta](docs/biblioteca.png)
 
 ## Primer uso
 
 1. Conecta la guitarra a tu interfaz y ponte audífonos.
-2. Abre `GuitarraSC.exe` y entra en **Audio**. Elige tu interfaz, con ASIO si tiene controlador propio, y un bloque de 64 o 128 muestras.
+2. Abre `GuitarraSC.exe` y entra en **Audio y MIDI**, el último botón de arriba a la derecha. Elige tu interfaz, con ASIO si tiene controlador propio, y un bloque de 64 o 128 muestras.
 3. Vuelve y pulsa **Activar entrada**. Arranca apagada para que el micrófono del portátil no acople. También se apaga sola si la interfaz se desconecta.
 4. Haz clic en **Entrada** y ajusta la ganancia: tocando fuerte, el medidor debe quedar en verde o ámbar.
 
@@ -31,14 +39,16 @@ Para usar capturas, pulsa **TONE3000** en la pestaña NAM, descarga archivos `.n
 
 | Atajo | Acción |
 |---|---|
-| 1 a 8 | Escena A a H. En el Escenario, pulsadores 1 a 8 |
-| M (en el Escenario) | Cambiar entre Pedales, Escenas y Presets |
+| 1 a 8 | Pulsadores 1 a 8. Con un panel abierto o la pedalera oculta, escenas 1 a 8 |
+| M | Cambiar entre Pedales, Escenas y Presets |
+| B | Abrir o cerrar la biblioteca |
+| Esc | Cerrar el panel o la vista abierta |
 | Alt+← / Alt+→ | Mover el bloque elegido, también dentro y fuera de los caminos |
 | Alt+↑ / Alt+↓ | Pasar el bloque al camino A o B |
 | Clic derecho en una escena | Ponerle nombre, copiarla o vaciarla |
 | Re Pág / Av Pág | Preset anterior / siguiente |
 | T | Afinador |
-| F11 | Vista Escenario |
+| F11 | En vivo |
 | Ctrl+S | Guardar preset |
 | Doble clic en una perilla | Volver al valor inicial |
 | Doble clic en un número | Escribir el valor |
@@ -61,12 +71,12 @@ Clic derecho en un ampli y **Poner una copia en paralelo**, o pulsa **+** en un 
 
 ### Pedalera MIDI
 
-En **Audio** pulsa **Pulsador 1** y pisa el primer pedal; repite con los demás y con **Cambiar de modo**. En el Escenario:
+En **Audio** pulsa **Pulsador 1** y pisa el primer pedal; repite con los demás y con **Cambiar de modo**.
 
 | Modo | Qué hace cada pulsador |
 |---|---|
 | Pedales | Enciende o apaga su bloque. En Sostener retiene el acorde y en el altavoz giratorio cambia de lento a rápido |
-| Escenas | Elige la escena A a H |
+| Escenas | Elige la escena 1 a 8 |
 | Presets | Elige un preset del banco de ocho en el que estás |
 
 Con clic derecho en un bloque eliges su pulsador, y si debe sonar **igual en todas las escenas**. Sostener e Igualador vienen así.
@@ -98,7 +108,7 @@ El resultado es `build\GuitarraSC.exe` y `build\GuitarraSC.vst3`. Con `.\build.p
 | caminos | Suma plana del cruce, panorama, colas y cero reservas de memoria con dos caminos |
 | nuevos | Sostener estable, velocidad del giratorio, trémolo al tempo y precisión del Igualador |
 | pedalera | Ocho escenas, modos de los pulsadores, MIDI por nota y PC, y presets de la 0.1 |
-| interfaz | Dibuja las pantallas en `build/capturas` |
+| interfaz | Teclas, arrastres y paneles. Dibuja las pantallas en `build/capturas` |
 | vst3 | Carga el plugin como un DAW, automatiza, guarda su estado y abre su ventana |
 
 ### Modos de consola

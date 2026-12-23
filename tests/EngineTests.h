@@ -49,6 +49,7 @@ inline void engineTests()
     }
     {   // Entrada apagada, valores no numéricos y buffers grandes.
         gsc::Engine e; e.prepare (sr, 4096); e.inputEnabled = false; check (peak (drive (e, guitar (0.5, sr)).L) < 1e-6f, "entrada apagada: silencio"); e.inputEnabled = true;
+        check (peak (drive (e, guitar (0.5, sr)).L) > 0.01f, "entrada encendida: suena"); e.outputMute = true; drive (e, guitar (0.1, sr)); check (peak (drive (e, guitar (0.5, sr)).L) < 1e-6f, "salida silenciada: silencio"); e.outputMute = false; check (peak (drive (e, guitar (0.5, sr)).L) > 0.01f, "y vuelve a sonar");
         Audio bad = guitar (0.5, sr); bad[5000] = std::nanf (""); bad[9000] = INFINITY; const auto o = drive (e, bad, 2048); check (finite (o.L), "un valor no numérico en la entrada no contamina la salida"); check (rms (o.L, 18000) > 0.001, "la señal vuelve después de un valor no numérico");
     }
     {   // Afinador, de un bajo de cinco cuerdas a la nota más aguda.

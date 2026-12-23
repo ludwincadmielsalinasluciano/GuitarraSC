@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(GuitarraSC VERSION 0.2.0 LANGUAGES C CXX)
+project(GuitarraSC VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -101,7 +101,7 @@ target_compile_definitions(GuitarraSC_VST3 PRIVATE
   JucePlugin_ManufacturerWebsite="" JucePlugin_ManufacturerEmail=""
   JucePlugin_ManufacturerCode=0x53634175 JucePlugin_PluginCode=0x47746153 JucePlugin_VSTUniqueID=0x47746153
   JucePlugin_IsSynth=0 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0
-  JucePlugin_EditorRequiresKeyboardFocus=0 JucePlugin_Version=${PROJECT_VERSION} JucePlugin_VersionCode=0x000200
+  JucePlugin_EditorRequiresKeyboardFocus=0 JucePlugin_Version=${PROJECT_VERSION} JucePlugin_VersionCode=0x000300
   JucePlugin_VersionString="${PROJECT_VERSION}" JucePlugin_Vst3Category="Fx|Distortion|Guitar"
   JucePlugin_VSTNumMidiInputs=16 JucePlugin_VSTNumMidiOutputs=16)
 set_target_properties(GuitarraSC_VST3 PROPERTIES PREFIX "" OUTPUT_NAME "GuitarraSC" SUFFIX ".vst3"

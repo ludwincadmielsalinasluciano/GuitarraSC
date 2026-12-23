@@ -26,7 +26,7 @@ void Engine::prepare (double sampleRate, int)
     inputDc.highpass (18, 0.707, sr); inputDc.reset();
     gateHp.highpass (90, 0.707, sr); gateLp.lowpass (4500, 0.707, sr); gateHp.reset(); gateLp.reset();
     gateEnv.set (0.3, 12, sr); gateEnv.reset(); gateGain = 0; gateOpen = false; gateHold = 0;
-    inRamp.snap (0); outRamp.snap (dbToGain (outputGainDb)); muteRamp.snap (tunerMute ? 0.0f : 1.0f);
+    inRamp.snap (0); outRamp.snap (dbToGain (outputGainDb)); muteRamp.snap (tunerMute || outputMute ? 0.0f : 1.0f);
     tuner.prepare (sr);
 }
 
@@ -221,7 +221,7 @@ void Engine::processSlice (const float* const* in, int numIn, float* const* out,
     }
 
     // --- Salida ---
-    const bool muted = tunerMute.load (std::memory_order_relaxed);
+    const bool muted = tunerMute.load (std::memory_order_relaxed) || outputMute.load (std::memory_order_relaxed);
     const float mute0 = muteRamp.current, muteStep = ((muted ? 0.0f : 1.0f) - mute0) / (float) n;
     muteRamp.snap (muted ? 0.0f : 1.0f);
     const bool protect = limiterOn.load (std::memory_order_relaxed);

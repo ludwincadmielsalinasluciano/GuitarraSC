@@ -13,7 +13,7 @@ public:
         engine.prepare (48000, 512); rig = std::make_unique<gsc::Rig> (engine, gsc::defaultLibrary(), settings.get());
         const auto level = [this] (const char* id, const char* name, float lo, float hi, std::atomic<float>& target) { auto* p = new AudioParameterFloat (ParameterID { id, 1 }, gsc::u8 (name), NormalisableRange<float> (lo, hi), target.load(), AudioParameterFloatAttributes().withLabel ("dB")); addParameter (p); floats.push_back ({ p, &target, target.load(), target.load() }); };
         level ("entrada", "Entrada", -24, 24, engine.inputGainDb); level ("salida", "Salida", -40, 12, engine.outputGainDb); level ("umbral", "Umbral de la puerta", -90, -20, engine.gateThresholdDb);
-        addParameter (scene = new AudioParameterChoice (ParameterID { "escena", 1 }, "Escena", { "A", "B", "C", "D", "E", "F", "G", "H" }, 0));
+        addParameter (scene = new AudioParameterChoice (ParameterID { "escena", 1 }, "Escena", { "1", "2", "3", "4", "5", "6", "7", "8" }, 0));
         for (int i = 0; i < gsc::kMaxBlocks; ++i) { auto* p = new AudioParameterBool (ParameterID { "bloque" + String (i + 1), 1 }, "Bloque " + String (i + 1), true); addParameter (p); blocks.push_back (p); }
         for (auto& p : rig->presets()) if (p.isFactory()) { rig->loadJson (p.factoryJson, true); break; }
         remember(); startTimerHz (30);

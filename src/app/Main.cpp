@@ -61,6 +61,7 @@ struct Window final : DocumentWindow
         setContentOwned (v.release(), true); setResizable (true, true); setResizeLimits (1040, 660, 4000, 3000);
     }
     void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
+    void focusGained (FocusChangeType) override { if (auto* c = getContentComponent()) c->grabKeyboardFocus(); }      // las teclas funcionan desde el primer momento
 };
 
 
@@ -96,7 +97,7 @@ public:
        #endif
         if (! supported) { MessageBoxW (nullptr, L"GuitarraSC necesita un procesador con AVX2 (Intel de 4.ª generación o AMD Ryzen en adelante).", L"GuitarraSC", MB_ICONERROR); quit(); return; }
        #endif
-        LocalisedStrings::setCurrentMappings (new LocalisedStrings (spanish(), false));     // textos propios de JUCE: selector de audio y diálogos
+        look = std::make_unique<gsc::Look>(); LookAndFeel::setDefaultLookAndFeel (look.get()); LocalisedStrings::setCurrentMappings (new LocalisedStrings (spanish(), false));     // textos propios de JUCE: selector de audio y diálogos
         const auto args = getCommandLineParameterArray();
         if (args.size() >= 2 && args[0] == "--capturas") { setApplicationReturnValue (screenshots (File::getCurrentWorkingDirectory().getChildFile (args[1].unquoted()))); quit(); return; }
         if (args.size() >= 3 && args[0] == "--procesar") { setApplicationReturnValue (render (args)); quit(); return; }
@@ -110,7 +111,7 @@ public:
         int first = 0; const auto last = settings->getValue ("ultimo_preset"); for (int i = 0; i < (int) rig->presets().size(); ++i) if (rig->presets()[(size_t) i].name == last) first = i; rig->loadPreset (first);
         window = std::make_unique<Window> (std::make_unique<gsc::MainView> (*rig, &audio->devices));
         if (! window->restoreWindowStateFromString (settings->getValue ("ventana"))) window->centreWithSize (1240, 780);
-        window->setVisible (true);
+        window->setVisible (true); window->getContentComponent()->grabKeyboardFocus();
         Timer::callAfterDelay (80, [this] { if (audio != nullptr) openAudio(); });      // abrir la interfaz puede tardar segundos: primero, la ventana
     }
     void openAudio()
@@ -129,7 +130,7 @@ public:
             saveGlobals();
         }
         if (audio) audio->stop(); if (engine) engine->stopRecording();
-        window.reset(); audio.reset(); rig.reset(); engine.reset(); if (settings) settings->saveIfNeeded(); settings.reset();
+        window.reset(); audio.reset(); rig.reset(); engine.reset(); if (settings) settings->saveIfNeeded(); settings.reset(); LookAndFeel::setDefaultLookAndFeel (nullptr); look.reset();
     }
     void systemRequestedQuit() override
     {
@@ -188,7 +189,8 @@ private:
             const auto preset = [&] (const char* name) { for (int i = 0; i < (int) r.presets().size(); ++i) if (r.presets()[(size_t) i].name == gsc::u8 (name)) { r.loadPreset (i); mm->runDispatchLoopUntil (300); return; } };
             const auto pick = [&] (const char* type) { for (auto& s : r.slots()) if (std::strcmp (s.type->id, type) == 0) { v.selectForTest ({ gsc::Selection::Kind::block, s.uid }); return; } };
             using Page = gsc::MainView::Page;
-            r.loadPreset (2); mm->runDispatchLoopUntil (300); shot ("01-principal", 1240, 780); pick ("delay"); shot ("02-delay", 1240, 780); pick ("cabina"); shot ("03-cabina", 1240, 780);
+            const auto require = [&] (bool ok, const char* what) { if (! ok) { written = -100; Logger::writeToLog (String ("Falla: ") + gsc::u8 (what)); } };
+            r.loadPreset (2); mm->runDispatchLoopUntil (300); require (v.selected() == gsc::Selection {} && v.boardForTest().isVisible(), "al abrir se ve la pedalera"); shot ("01-principal", 1240, 780); v.setLibrary (true); shot ("21-biblioteca", 1240, 780); v.setLibrary (true, 3); shot ("22-bloques", 1240, 780); v.setLibrary (false, 0); pick ("delay"); require (! v.boardForTest().isVisible(), "el panel ocupa el sitio de la pedalera"); shot ("02-delay", 1240, 780); pick ("cabina"); shot ("03-cabina", 1240, 780);
             preset ("Ritmo moderno"); pick ("eq"); shot ("04-ecualizador", 1240, 780); preset ("Lienzo para NAM"); pick ("nam"); shot ("05-nam", 1240, 780); preset ("Solo cantado"); pick ("overdrive"); shot ("06-pedal", 1240, 780);
             v.selectForTest ({ gsc::Selection::Kind::input, 0 }); shot ("07-entrada", 1240, 780); v.setPage (Page::tuner); shot ("08-afinador", 1240, 780); v.setPage (Page::stage); shot ("09-escenario", 1366, 768); v.setPage (Page::audio); shot ("10-audio", 1240, 780); v.setPage (Page::rig);
             e.inputEnabled = false; preset ("Cristal limpio"); while (r.canAdd()) r.addBlock (r.slots().size() % 2 ? "phaser" : "boost", 1); pick ("compresor"); for (int i = 0; i < 20; ++i) v.tick(); shot ("11-minima-llena", 1040, 660); e.inputEnabled = true;
@@ -197,20 +199,27 @@ private:
             {   // Igualador con una referencia inventada: ruido más grave que la señal de prueba.
                 const auto outside = File::createTempFile ("gsc_descargas"); outside.createDirectory(); const auto wav = outside.getChildFile (gsc::u8 ("Guitarra de estudio.wav")); { std::unique_ptr<OutputStream> s (wav.createOutputStream().release()); WavAudioFormat f; auto w = f.createWriterFor (s, AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (1).withBitsPerSample (24)); AudioBuffer<float> b (1, 96000); Random rng (3); float y = 0; for (int i = 0; i < 96000; ++i) { y += 0.12f * (rng.nextFloat() - 0.5f - y); b.setSample (0, i, y); } if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, 96000); }
                 preset ("Cristal limpio"); const auto match = r.addBlock ("igualar", 0); v.setSize (1240, 780); v.selectForTest ({ gsc::Selection::Kind::block, match }); v.dropForTest ({ wav.getFullPathName() }, { 620, 600 }); mm->runDispatchLoopUntil (400);     // soltar en el panel abierto
-                if (const auto* s = r.find (match); s == nullptr || ! s->file.startsWith ("Referencias/") || ! s->block->file.loaded || r.slots().size() != 5) written = -100;
+                if (const auto* s = r.find (match); s == nullptr || ! s->file.startsWith ("Referencias/") || ! s->block->file.loaded || r.slots().size() != 5) require (false, "soltar una grabación en el Igualador");
                 outside.deleteRecursively(); shot ("17-igualador", 1240, 780); r.setParam (match, 0, 1); std::vector<float> x (128), l (128), rr (128); Random rng (5); for (int k = 0; k < 17 * 375; ++k) { for (auto& a : x) a = 0.2f * (rng.nextFloat() - 0.5f); const float* i[] { x.data() }; float* o[] { l.data(), rr.data() }; e.process (i, 1, o, 2, 128); } shot ("18-igualador-listo", 1240, 780);
             }
             {   // Arrastrar con el ratón: el compresor pasa al camino B, entre el pedal y el ampli.
-                preset ("Dos amplis en estéreo"); v.setSize (1240, 780); v.setVisible (true); auto* target = v.getComponentAt (407, 200); const auto origin = target->getLocalPoint (&v, Point<float> (407, 200)), end = target->getLocalPoint (&v, Point<float> (643, 320));
+                preset ("Dos amplis en estéreo"); v.setSize (1240, 780); v.setVisible (true); auto& target_ = v.chainForTest(); auto* target = &target_; const auto box = [&] (const char* type, bool lower) { for (auto& x : r.slots()) if (std::strcmp (x.type->id, type) == 0 && x.lower == lower) return target_.boxOf (x.uid); return juce::Rectangle<float>(); };
+                const auto from = box ("compresor", false), left = box ("overdrive", true), right = box ("amp", true), origin_ = from.withHeight (from.getHeight() * 0.3f); const auto origin = origin_.getCentre(), end = Point<float> ((left.getRight() + right.getX()) * 0.5f, left.getCentreY());
                 const auto mouse = [&] (Point<float> at) { return MouseEvent (Desktop::getInstance().getMainMouseSource(), at, ModifierKeys::leftButtonModifier, MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX, MouseInputSource::defaultTiltY, target, target, Time::getCurrentTime(), origin, Time::getCurrentTime(), 1, at != origin); };
                 target->mouseDown (mouse (origin)); for (int i = 1; i <= 8; ++i) target->mouseDrag (mouse (origin + (end - origin) * ((float) i / 8))); shot ("20-arrastrar", 1240, 780); target->mouseUp (mouse (end));
-                String order; for (auto& x : r.slots()) order << (x.lower ? "b:" : "") << x.type->id << " "; if (order != "separar amp cabina b:overdrive b:compresor b:amp b:cabina unir reverb ") written = -100;
+                String order; for (auto& x : r.slots()) order << (x.lower ? "b:" : "") << x.type->id << " "; require (order == "separar amp cabina b:overdrive b:compresor b:amp b:cabina unir reverb ", "arrastrar el compresor al camino B");
             }
             preset ("Dos amplis en estéreo"); while (r.canAdd()) r.addBlock ("eq", 3, {}, r.slots().size() % 2 == 0); shot ("19-caminos-llenos", 1040, 660);
+            {   // Teclas y pulsadores: el número pisa el pulsador que se ve; con un panel abierto, elige escena.
+                preset ("Dos amplis en estéreo"); v.selectForTest ({}); r.setFootMode (gsc::FootMode::pedals); const auto* foot = r.onFoot (0); const bool was = foot != nullptr && foot->block->on; v.keyPressed (KeyPress ('1', {}, '1')); require (foot != nullptr && foot->block->on != was && r.scene() == 0, "la tecla 1 pisa el pulsador 1");
+                pick ("reverb"); v.keyPressed (KeyPress ('2', {}, '2')); require (r.scene() == 1, "con el panel abierto, la tecla 2 elige la escena 2"); v.keyPressed (KeyPress (KeyPress::escapeKey)); require (v.selected() == gsc::Selection {} && v.boardForTest().isVisible(), "Esc vuelve a la pedalera");
+                v.keyPressed (KeyPress ('m', {}, 'm')); require (r.footMode() == gsc::FootMode::scenes, "M cambia de modo"); shot ("23-ancha", 1720, 1000);
+                v.foldForTest(); require (! v.boardForTest().isVisible(), "la pedalera se oculta"); v.keyPressed (KeyPress ('3', {}, '3')); require (r.scene() == 2, "con la pedalera oculta, la tecla 3 elige la escena 3"); shot ("24-oculta", 1240, 780); v.foldForTest(); require (v.boardForTest().isVisible(), "y vuelve a mostrarse");
+            }
         }
-        lib.deleteRecursively(); return written == 20 ? 0 : 1;
+        lib.deleteRecursively(); return written == 24 ? 0 : 1;
     }
 
-    std::unique_ptr<PropertiesFile> settings; std::unique_ptr<gsc::Engine> engine; std::unique_ptr<gsc::Rig> rig; std::unique_ptr<AudioHost> audio; std::unique_ptr<Window> window;
+    std::unique_ptr<gsc::Look> look; std::unique_ptr<PropertiesFile> settings; std::unique_ptr<gsc::Engine> engine; std::unique_ptr<gsc::Rig> rig; std::unique_ptr<AudioHost> audio; std::unique_ptr<Window> window;
 };
 START_JUCE_APPLICATION (GuitarraApp)

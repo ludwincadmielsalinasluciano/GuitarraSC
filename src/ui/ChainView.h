@@ -11,20 +11,23 @@ void showAddMenu (juce::Component& near, Rig&, int position, bool lower, std::fu
 juce::PopupMenu blockMenu (Rig&, std::uint32_t uid, std::function<void (std::uint32_t)> select);
 void addMidiItems (juce::PopupMenu&, Rig&, std::uint32_t uid, int param);
 
-// La pedalera: entrada, bloques en orden y salida sobre los rieles. Entre separar y unir hay dos filas, A y B.
+// La cadena: entrada, bloques en orden y salida. Entre separar y unir hay dos filas, A y B. Lo que sobra a la derecha son huecos para agregar.
 class ChainView final : public juce::Component, public juce::SettableTooltipClient, public juce::DragAndDropTarget
 {
 public:
     explicit ChainView (Rig&);
     std::function<void (Selection)> onSelect;
     void select (Selection);
+    void step (int direction);                          // elige el vecino, de la entrada a la salida
     void rebuild();
     void poll();
+    void showMeters (bool);                             // cuando no caben las tarjetas de nivel
+    juce::Rectangle<float> boxOf (std::uint32_t uid) const { for (auto& t : tiles) if (t.uid == uid) return t.box; return {}; }
 
     void paint (juce::Graphics&) override;
     void resized() override { layout(); }
     void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override { hoverGap = -1; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hoverGap = hoverSpare = -1; repaint(); }
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -53,12 +56,12 @@ private:
     void setScroll (float);
 
     Rig& rig;
-    std::vector<Tile> tiles; std::vector<Gap> gaps; std::vector<Fork> forks;
+    std::vector<Tile> tiles; std::vector<Gap> gaps; std::vector<Fork> forks; std::vector<juce::Rectangle<float>> spare;
     juce::Rectangle<float> inBox, outBox, viewport;
     Selection selection;
     Meter inMeter, outL, outR;
     float scroll = 0, content = 0;
-    int hoverGap = -1, dropAt = -1, dragging = -1;
+    int hoverGap = -1, hoverSpare = -1, dropAt = -1, dragging = -1;
     juce::Point<float> grab, dragPos;
     std::vector<float> seen;
     juce::String tip;

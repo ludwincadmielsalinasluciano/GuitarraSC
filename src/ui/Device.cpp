@@ -6,24 +6,18 @@ using namespace juce;
 
 namespace
 {
-float normal (const ParamInfo& p, float v)
-{
-    float t = (v - p.min) / (p.max - p.min);
-    if (p.centre > 0) { const float mid = (p.centre - p.min) / (p.max - p.min); t = std::pow (std::max (t, 0.0f), std::log (0.5f) / std::log (mid)); }
-    return clamp01 (t);
-}
 bool isCab (const BlockType& t) { return t.group == Group::cab; }
 bool isHead (const BlockType& t) { return std::strcmp (t.id, "amp") == 0; }
 bool isCapture (const BlockType& t) { return t.file == FileKind::nam; }
-Colour printOn (Colour body) { return body.getPerceivedBrightness() > 0.55f ? Colour (0xff1c1a17) : colours::ivory; }
+Colour printOn (Colour body) { return body.getPerceivedBrightness() > 0.55f ? Colour (0xff1c1a17) : colours::silk; }
 }
 
-float DeviceArt::width (const BlockType& t, float h) { return t.role != Role::normal ? std::max (30.0f, h * 0.22f) : isHead (t) ? h * 0.98f : isCab (t) ? h * 0.86f : isCapture (t) ? h * 0.80f : h * 0.60f; }
+float DeviceArt::width (const BlockType& t, float h) { return t.role != Role::normal ? 38.0f : isHead (t) ? h * 0.98f : isCab (t) ? h * 0.86f : isCapture (t) ? h * 0.80f : h * 0.60f; }
 
 Rectangle<float> DeviceArt::footswitch (Rectangle<float> r, const BlockType& t)
 {
     if (t.role == Role::split) return {};
-    if (t.role == Role::join) return r.withTop (r.getBottom() - r.getWidth() * 0.9f);
+    if (t.role == Role::join) return r.withTop (r.getCentreY() + r.getWidth() * 0.5f);
     if (isHead (t) || isCapture (t)) return Rectangle<float> (r.getWidth() * 0.2f, r.getWidth() * 0.2f).withCentre ({ r.getRight() - r.getWidth() * 0.13f, r.getY() + r.getHeight() * (isHead (t) ? 0.36f : 0.15f) });
     if (isCab (t)) return Rectangle<float> (r.getWidth() * 0.22f, r.getWidth() * 0.22f).withCentre ({ r.getRight() - r.getWidth() * 0.13f, r.getY() + r.getWidth() * 0.13f });
     return Rectangle<float> (r.getWidth() * 0.5f, r.getWidth() * 0.5f).withCentre ({ r.getCentreX(), r.getBottom() - r.getHeight() * 0.17f });
@@ -54,18 +48,17 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
     const float w = r.getWidth(), h = r.getHeight(), corner = w * 0.055f;
     const auto value = [&] (int i) { return b.param[(size_t) i].load(); };
 
-    g.setColour (Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (r.translated (0, h * 0.025f).expanded (1.5f, 1), corner + 1);
-    if (selected) { g.setColour (colours::lamp); g.fillRoundedRectangle (r.expanded (3), corner + 3); g.setColour (colours::deck); g.fillRoundedRectangle (r.expanded (1), corner + 1); }
+    if (t.role == Role::normal) { if (on) halo (g, r, corner, glow (t), 12); g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (r.translated (0, h * 0.02f).expanded (1.5f, 1), corner + 1); }
+    if (selected && t.role == Role::normal) { halo (g, r, corner, colours::accent, 14); g.setColour (colours::accent); g.fillRoundedRectangle (r.expanded (3), corner + 3); g.setColour (colours::deck); g.fillRoundedRectangle (r.expanded (1), corner + 1); }
 
     if (t.role != Role::normal)
     {
-        // Cajita de conexiones: dibuja cómo se abre o se cierra la señal.
-        g.setGradientFill (ColourGradient (body.brighter (0.18f), r.getX(), r.getY(), body.darker (0.25f), r.getX(), r.getBottom(), false)); g.fillRoundedRectangle (r, 5);
-        g.setColour (Colours::white.withAlpha (0.18f)); g.drawRoundedRectangle (r.reduced (0.5f), 5, 1);
-        const auto c = r.withTrimmedBottom (t.role == Role::join ? w * 0.8f : 0.0f).getCentre(); const float a = w * 0.30f, d = (t.role == Role::split ? 1.0f : -1.0f); Path p;
-        p.startNewSubPath (c.x - a * d, c.y); p.lineTo (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y - a * 1.2f); p.startNewSubPath (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y + a * 1.2f);
-        g.setColour (ink); g.strokePath (p, PathStrokeType (2.4f, PathStrokeType::curved, PathStrokeType::rounded));
-        if (t.role == Role::join) lampLight (g, { r.getCentreX(), r.getBottom() - w * 0.42f }, std::max (2.6f, w * 0.09f), on, colours::lamp);
+        // Nodo redondo: dibuja cómo se abre o se cierra la señal.
+        const auto ring = Rectangle<float> (w, w).withCentre (r.getCentre()).reduced (1.5f); const auto c = ring.getCentre(); const float a = w * 0.24f, d = t.role == Role::split ? 1.0f : -1.0f; const auto tint = on ? colours::accent : colours::faint;
+        if (selected) halo (g, ring, w * 0.5f, colours::accent, 12); g.setColour (selected ? colours::chosen : colours::panel); g.fillEllipse (ring); g.setColour (tint); g.drawEllipse (ring, selected ? 2.2f : 1.4f);
+        Path p; p.startNewSubPath (c.x - a * d, c.y); p.lineTo (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y - a); p.startNewSubPath (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y + a);
+        g.setColour (on ? colours::ivory : colours::faint); g.strokePath (p, PathStrokeType (2.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        if (t.role == Role::join) lampLight (g, { r.getCentreX(), r.getBottom() - w * 0.16f }, std::max (2.4f, w * 0.075f), on, colours::accent);
         return;
     }
 
@@ -73,7 +66,7 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
     {
         // Mueble forrado, con vivo de marfil y tela.
         g.setGradientFill (ColourGradient (body.brighter (0.18f), r.getX(), r.getY(), body.darker (0.25f), r.getX(), r.getBottom(), false)); g.fillRoundedRectangle (r, corner);
-        g.setColour (colours::ivory.withAlpha (on ? 0.55f : 0.22f)); g.drawRoundedRectangle (r.reduced (w * 0.035f), corner * 0.6f, 1.2f);
+        g.setColour (colours::silk.withAlpha (on ? 0.55f : 0.22f)); g.drawRoundedRectangle (r.reduced (w * 0.035f), corner * 0.6f, 1.2f);
         const auto in = r.reduced (w * 0.06f);
         if (isHead (t))
         {
@@ -82,9 +75,9 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
             auto plate = in.withHeight (in.getHeight() * 0.36f); auto metal = Colour (plates[voice]); if (! on) metal = metal.darker (0.8f).withMultipliedSaturation (0.4f);
             g.setGradientFill (ColourGradient (metal.brighter (0.2f), plate.getX(), plate.getY(), metal.darker (0.15f), plate.getX(), plate.getBottom(), false)); g.fillRoundedRectangle (plate, 2);
             const float kd = std::min (plate.getHeight() * 0.42f, plate.getWidth() / 7.6f); auto row = plate.reduced (kd * 0.25f, 0).withTrimmedRight (plate.getWidth() * 0.18f);
-            for (int i = 0; i < 5; ++i) drawKnob (g, Rectangle<float> (kd, kd).withCentre ({ row.getX() + row.getWidth() * ((float) i + 0.5f) / 5, plate.getCentreY() }), normal (t.params[(size_t) i + 1], value (i + 1)), Colour (0xff1b1b1d), colours::ivory, 0.0f, colours::lamp);
+            for (int i = 0; i < 5; ++i) drawKnob (g, Rectangle<float> (kd, kd).withCentre ({ row.getX() + row.getWidth() * ((float) i + 0.5f) / 5, plate.getCentreY() }), proportion (t.params[(size_t) i + 1], value (i + 1)), Colour (0xff1b1b1d), colours::silk);
             const auto cloth = in.withTrimmedTop (in.getHeight() * 0.42f); grille (g, cloth, (voice == 1 ? Colour (0xff5b3a2c) : voice == 0 ? Colour (0xff767a7d) : Colour (0xff3a332b)).darker (on ? 0.0f : 0.8f));
-            g.setColour (colours::ivory.withAlpha (on ? 1.0f : 0.5f)); g.setFont (label (h * 0.115f, true)); fitText (g, formatValue (t.params[0], value (0)), cloth.reduced (4), Justification::centred);
+            g.setColour (colours::silk.withAlpha (on ? 1.0f : 0.5f)); g.setFont (label (h * 0.115f, true)); fitText (g, formatValue (t.params[0], value (0)), cloth.reduced (4), Justification::centred);
         }
         else
         {
@@ -94,9 +87,9 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
             for (int y = 0; y < rows; ++y) for (int x = 0; x < cols; ++x)
             {
                 const auto cone = Rectangle<float> (d, d).withCentre ({ area.getX() + cw * ((float) x + 0.5f), area.getY() + ch * ((float) y + 0.5f) });
-                g.setColour (Colours::black.withAlpha (0.45f)); g.fillEllipse (cone); g.setColour (Colours::black.withAlpha (0.35f)); g.drawEllipse (cone.reduced (d * 0.12f), 1); g.setColour (colours::ivory.withAlpha (0.10f)); g.fillEllipse (cone.reduced (d * 0.34f));
+                g.setColour (Colours::black.withAlpha (0.45f)); g.fillEllipse (cone); g.setColour (Colours::black.withAlpha (0.35f)); g.drawEllipse (cone.reduced (d * 0.12f), 1); g.setColour (colours::silk.withAlpha (0.10f)); g.fillEllipse (cone.reduced (d * 0.34f));
             }
-            g.setColour (colours::ivory.withAlpha (on ? 1.0f : 0.5f)); g.setFont (label (h * 0.092f, true));
+            g.setColour (colours::silk.withAlpha (on ? 1.0f : 0.5f)); g.setFont (label (h * 0.092f, true));
             fitText (g, b.file.loaded ? u8 (b.file.title) : formatValue (t.params[0], value (0)), in.withTop (in.getBottom() - in.getHeight() * 0.2f).reduced (2, 0), Justification::centred);
         }
         const auto f = footswitch (r, t); lampLight (g, f.getCentre(), std::max (2.6f, w * 0.034f), on, colours::lamp);
@@ -132,7 +125,7 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
         g.setColour (Colours::black.withAlpha (0.4f)); g.fillRoundedRectangle (top, 3);
         std::vector<float> hz, gain; for (int i = 0; i < 40; ++i) hz.push_back (30.0f * std::pow (600.0f, (float) i / 39)); b.response (hz, gain);
         Path p; for (size_t i = 0; i < hz.size(); ++i) { const Point<float> q (top.getX() + top.getWidth() * (float) i / 39, top.getCentreY() - std::clamp (gainToDb (gain[i]) / 15.0f, -1.0f, 1.0f) * top.getHeight() * 0.44f); if (i == 0) p.startNewSubPath (q); else p.lineTo (q); }
-        g.setColour (colours::ivory.withAlpha (on ? 1.0f : 0.4f)); g.strokePath (p, PathStrokeType (1.6f));
+        g.setColour (colours::silk.withAlpha (on ? 1.0f : 0.4f)); g.strokePath (p, PathStrokeType (1.6f));
     }
     else
     {
@@ -141,7 +134,7 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
         {
             const bool alone = i == (int) knobs.size() - 1 && (int) knobs.size() % cols == 1 && cols == 2;
             const float cx = alone ? top.getCentreX() : top.getX() + top.getWidth() * ((float) (i % cols) + 0.5f) / (float) cols, cy = top.getY() + top.getHeight() * ((float) (i / cols) + 0.5f) / (float) rows;
-            const auto& p = t.params[(size_t) knobs[(size_t) i]]; drawKnob (g, Rectangle<float> (kd, kd).withCentre ({ cx, cy }), normal (p, value (knobs[(size_t) i])), cap, colours::ivory, 0.0f, colours::lamp);
+            const auto& p = t.params[(size_t) knobs[(size_t) i]]; drawKnob (g, Rectangle<float> (kd, kd).withCentre ({ cx, cy }), proportion (p, value (knobs[(size_t) i])), cap, colours::silk);
         }
     }
     g.setColour (ink); g.setFont (label (h * 0.112f, true)); fitText (g, u8 (t.shortName), r.withTop (r.getY() + h * 0.50f).withHeight (h * 0.13f).reduced (3, 0), Justification::centred);

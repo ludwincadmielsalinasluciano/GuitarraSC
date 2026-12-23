@@ -8,12 +8,12 @@ using namespace juce;
 // ----------------------------------------------------------------------------------- Curva
 const std::array<CurveView::Node, 6>& CurveView::nodes()
 {
-    static const std::array<Node, 6> n { { { "corte_bajo", nullptr, nullptr, 0xffa19d92 }, { "f1", "g1", nullptr, 0xffd9b23c }, { "f2", "g2", "q2", 0xffd8692b }, { "f3", "g3", "q3", 0xff63c98a }, { "f4", "g4", nullptr, 0xff5fb2e0 }, { "corte_alto", nullptr, nullptr, 0xffa19d92 } } };
+    static const std::array<Node, 6> n { { { "corte_bajo", nullptr, nullptr, 0xff9c9cac }, { "f1", "g1", nullptr, 0xffecc954 }, { "f2", "g2", "q2", 0xfff08b4c }, { "f3", "g3", "q3", 0xff62cfc4 }, { "f4", "g4", nullptr, 0xffb08ce6 }, { "corte_alto", nullptr, nullptr, 0xff9c9cac } } };
     return n;
 }
 CurveView::CurveView (Rig& r, std::uint32_t u) : rig (r), uid (u)
 {
-    auto* s = rig.find (uid); editable = s != nullptr && std::strcmp (s->type->id, "eq") == 0; centred = editable || (s != nullptr && s->type->file == FileKind::reference); range = editable ? 18.0f : 24.0f;
+    auto* s = rig.find (uid); editable = s != nullptr && std::strcmp (s->type->id, "eq") == 0; centred = editable || (s != nullptr && s->type->file == FileKind::reference); range = editable ? 18.0f : 24.0f; if (s != nullptr) ink = glow (*s->type);
     for (int i = 0; i < 160; ++i) hz.push_back (20.0f * std::pow (1000.0f, (float) i / 159));
     setTitle ("Curva de respuesta"); if (editable) setTooltip (u8 ("Arrastra los puntos. Rueda del ratón: ancho. Doble clic: volver a cero"));
 }
@@ -37,28 +37,28 @@ void CurveView::poll()
 }
 void CurveView::paint (Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat(); g.setColour (Colour (0xff101317)); g.fillRoundedRectangle (r, 5);
-    g.setFont (label (11.5f));
+    const auto r = getLocalBounds().toFloat(); card (g, r, colours::deck, colours::line, 9);
+    g.setFont (text (11));
     for (float f : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f }) { const float x = xOf (f); g.setColour (Colours::white.withAlpha (0.07f)); g.fillRect (x, 0.0f, 1.0f, r.getHeight()); g.setColour (colours::faint); g.drawText (f >= 1000 ? String (roundToInt (f / 1000)) + "k" : String (roundToInt (f)), Rectangle<float> (x + 3, r.getBottom() - 16, 40, 14), Justification::centredLeft); }
     for (float d = -range + 6; d < range; d += 6) { g.setColour (Colours::white.withAlpha (d == 0 ? 0.18f : 0.06f)); g.fillRect (0.0f, yOf (d), r.getWidth(), 1.0f); }
     if (gain.size() != hz.size()) return;
     Path p; for (size_t i = 0; i < hz.size(); ++i) { const Point<float> q (xOf (hz[i]), std::clamp (yOf (gainToDb (gain[i])), 1.0f, r.getHeight() - 1)); if (i == 0) p.startNewSubPath (q); else p.lineTo (q); }
     auto fill = p; fill.lineTo (r.getRight(), centred ? yOf (0) : r.getBottom()); fill.lineTo (0, centred ? yOf (0) : r.getBottom()); fill.closeSubPath();
-    g.setColour (colours::lamp.withAlpha (0.13f)); g.fillPath (fill); g.setColour (colours::lamp); g.strokePath (p, PathStrokeType (2));
+    { const Graphics::ScopedSaveState save (g); Path edge; edge.addRoundedRectangle (r.reduced (1), 8); g.reduceClipRegion (edge); g.setColour (ink.withAlpha (0.14f)); g.fillPath (fill); g.setColour (editable ? colours::ivory : ink); g.strokePath (p, PathStrokeType (2)); }
     if (! spectra.hz.empty())
     {
         float x = 10; const auto line = [&] (const std::vector<float>& db, Colour c, const char* name)
         {
             if (db.size() == spectra.hz.size()) { Path q; for (size_t i = 0; i < db.size(); ++i) { const Point<float> at (xOf (spectra.hz[i]), std::clamp (yOf (db[i]), 1.0f, r.getHeight() - 1)); if (i == 0) q.startNewSubPath (at); else q.lineTo (at); } g.setColour (c.withAlpha (0.9f)); g.strokePath (q, PathStrokeType (1.5f)); }
-            const auto label_ = u8 (name); g.setFont (label (12.5f, true)); const float w = GlyphArrangement::getStringWidth (label (12.5f, true), label_); g.setColour (c); g.fillRect (x, 12.0f, 10.0f, 2.5f); g.drawText (label_, Rectangle<float> (x + 14, 5, w + 6, 16), Justification::centredLeft); x += w + 30;
+            const auto label_ = u8 (name); g.setFont (text (12.5f, true)); const float w = GlyphArrangement::getStringWidth (text (12.5f, true), label_); g.setColour (c); g.fillRect (x, 12.0f, 10.0f, 2.5f); g.drawText (label_, Rectangle<float> (x + 14, 5, w + 6, 16), Justification::centredLeft); x += w + 30;
         };
-        line (spectra.mine, Colour (0xff5fb2e0), "Tu sonido"); line (spectra.reference, colours::good, "Referencia"); line ({}, colours::lamp, "Corrección");
+        line (spectra.mine, Colour (0xff68aef0), "Tu sonido"); line (spectra.reference, colours::warn, "Referencia"); line ({}, ink, "Corrección");
     }
     if (editable) for (int i = 0; i < 6; ++i)
     {
         const auto& n = nodes()[(size_t) i]; const auto c = position (n); const float d = i == active ? 17.0f : 13.0f;
-        g.setColour (Colour (n.colour)); if (n.gain != nullptr) g.fillEllipse (Rectangle<float> (d, d).withCentre (c)); else g.fillRoundedRectangle (Rectangle<float> (6, d + 5).withCentre (c), 2);
-        g.setColour (Colours::black.withAlpha (0.5f)); if (n.gain != nullptr) g.drawEllipse (Rectangle<float> (d, d).withCentre (c), 1.2f);
+        g.setColour (Colour (n.colour)); if (n.gain == nullptr) { g.fillRoundedRectangle (Rectangle<float> (6, d + 5).withCentre (c), 2); continue; }
+        const auto dot = Rectangle<float> (d + 7, d + 7).withCentre (c); g.fillEllipse (dot); g.setColour (colours::deck); g.setFont (text (12, true)); g.drawText (String (i), dot, Justification::centred);
     }
 }
 void CurveView::mouseMove (const MouseEvent& e) { const int n = nodeAt (e.position); if (n != active) { active = n; repaint(); } setMouseCursor (n >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor); }
@@ -71,10 +71,54 @@ void CurveView::mouseDrag (const MouseEvent& e)
 void CurveView::mouseDoubleClick (const MouseEvent& e) { const int n = nodeAt (e.position); if (n < 0) return; const auto& node = nodes()[(size_t) n]; if (auto* s = rig.find (uid)) { const int i = id (node.gain != nullptr ? node.gain : node.freq); rig.setParam (uid, i, s->type->params[(size_t) i].def); poll(); } }
 void CurveView::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) { const int n = nodeAt (e.position); if (n < 0 || nodes()[(size_t) n].q == nullptr) return; if (auto* s = rig.find (uid)) { const int i = id (nodes()[(size_t) n].q); rig.setParam (uid, i, s->block->param[(size_t) i] * std::pow (2.0f, w.deltaY * 1.5f)); poll(); } }
 
-// ----------------------------------------------------------------------------------- Panel
-BlockPanel::BlockPanel (Rig& r, bool alone) : rig (r), standalone (alone) {}
+// ----------------------------------------------------------------------------------- Aparato
+Rectangle<float> DeviceView::art() const
+{
+    const auto* s = rig.find (uid); if (s == nullptr) return {}; const auto r = getLocalBounds().toFloat().reduced (16, 14); float h = std::min (r.getHeight(), 260.0f); const float w = DeviceArt::width (*s->type, h); if (w > r.getWidth()) h *= r.getWidth() / w;
+    return Rectangle<float> (DeviceArt::width (*s->type, h), h).withCentre (r.getCentre());
+}
+void DeviceView::paint (Graphics& g)
+{
+    const auto* s = rig.find (uid); if (s == nullptr) return; const auto r = getLocalBounds().toFloat(); card (g, r, colours::deck, colours::line, 11); const auto c = glow (*s->type).withAlpha (s->block->on ? 0.16f : 0.05f);
+    { const Graphics::ScopedSaveState save (g); Path edge; edge.addRoundedRectangle (r.reduced (1), 10); g.reduceClipRegion (edge); g.setGradientFill (ColourGradient (c, r.getCentreX(), r.getCentreY(), c.withAlpha (0.0f), r.getCentreX(), r.getCentreY() + std::max (r.getWidth(), r.getHeight()) * 0.62f, true)); g.fillRect (r); }
+    DeviceArt::draw (g, art(), *s, false);
+}
+void DeviceView::mouseMove (const MouseEvent& e) { const auto* s = rig.find (uid); setMouseCursor (s != nullptr && DeviceArt::footswitch (art(), *s->type).contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor); }
+void DeviceView::mouseDown (const MouseEvent& e) { const auto* s = rig.find (uid); if (s != nullptr && DeviceArt::footswitch (art(), *s->type).contains (e.position)) { rig.pressBlock (uid); repaint(); } }
+void DeviceView::poll()
+{
+    const auto* s = rig.find (uid); if (s == nullptr) return; std::vector<float> now { s->block->on ? 1.0f : 0.0f }; for (size_t i = 0; i < s->type->params.size(); ++i) now.push_back (s->block->param[i]);
+    if (now != seen) { seen = std::move (now); repaint(); }
+}
 
-void BlockPanel::clear() { knobs.clear(); choices.clear(); switches.clear(); buttons.clear(); curve.reset(); power.reset(); remove.reset(); copy.reset(); filePick.reset(); filePrev.reset(); fileNext.reset(); reduction.reset(); shownBlock.reset(); role = Role::normal; status = false; fileLine = warning = {}; amp = false; }
+// ----------------------------------------------------------------------------------- Panel
+// En qué tarjeta va cada control. Primero se busca «bloque.control» y luego solo el control.
+static const char* sectionOf (const BlockType& t, const ParamInfo& p)
+{
+    static const std::map<std::string, const char*> table {
+        { "eq.corte_bajo", "Cortes" }, { "eq.corte_alto", "Cortes" }, { "f1", "Graves" }, { "g1", "Graves" }, { "f2", "Medios 1" }, { "g2", "Medios 1" }, { "q2", "Medios 1" }, { "f3", "Medios 2" }, { "g3", "Medios 2" }, { "q3", "Medios 2" }, { "f4", "Agudos" }, { "g4", "Agudos" },
+        { "nivel_a", "Camino A" }, { "pan_a", "Camino A" }, { "nivel_b", "Camino B" }, { "pan_b", "Camino B" }, { "retardo_b", "Camino B" }, { "corte", "Cruce" },
+        { "nivel", "Salida" }, { "salida", "Salida" }, { "mezcla", "Salida" }, { "master", "Salida" },
+        { "ganancia", "Ganancia" }, { "drive", "Ganancia" }, { "fuzz", "Ganancia" }, { "entrada", "Ganancia" }, { "sag", "Ganancia" },
+        { "graves", "Tono" }, { "medios", "Tono" }, { "agudos", "Tono" }, { "presencia", "Tono" }, { "tono", "Tono" }, { "cuerpo", "Tono" }, { "corte_bajo", "Tono" }, { "corte_alto", "Tono" }, { "brillo", "Tono" }, { "amp.profundidad", "Tono" },
+        { "umbral", "Dinámica" }, { "relacion", "Dinámica" }, { "ataque", "Dinámica" }, { "liberacion", "Dinámica" }, { "compresion", "Altavoz" }, { "saturacion", "Altavoz" }, { "micro", "Micrófono" }, { "distancia", "Micrófono" },
+        { "volumen.posicion", "Pedal" }, { "minimo", "Pedal" }, { "gradual", "Pedal" }, { "posicion", "Filtro" }, { "sensibilidad", "Filtro" }, { "resonancia", "Filtro" },
+        { "velocidad", "Movimiento" }, { "profundidad", "Movimiento" }, { "ancho", "Movimiento" }, { "manual", "Movimiento" }, { "realimentacion", "Movimiento" }, { "estereo", "Movimiento" }, { "inercia", "Movimiento" }, { "equilibrio", "Altavoz" }, { "modulacion", "Movimiento" }, { "movimiento", "Movimiento" },
+        { "tiempo", "Tiempo" }, { "repeticiones", "Tiempo" }, { "decaimiento", "Tiempo" }, { "predelay", "Tiempo" }, { "sostener.entrada", "Tiempo" }, { "caida", "Tiempo" }, { "semitonos", "Afinación" }, { "cents", "Afinación" }, { "cantidad", "Corrección" }, { "limite", "Corrección" } };
+    if (const auto it = table.find (std::string (t.id) + "." + p.id); it != table.end()) return it->second; const auto it = table.find (p.id); return it != table.end() ? it->second : "Controles";
+}
+// Dentro de una tarjeta que ya se llama «Medios 1» basta con «Frecuencia».
+static const char* shortName (const BlockType& t, const ParamInfo& p)
+{
+    const std::string id = p.id; if (std::strcmp (t.id, "eq") == 0 && id.size() == 2) return id[0] == 'f' ? "Frec." : id[0] == 'g' ? "Ganancia" : "Ancho";
+    if (t.role == Role::join) { if (id.starts_with ("nivel_")) return "Nivel"; if (id.starts_with ("pan_")) return "Panorama"; if (id == "retardo_b") return "Retardo"; } return p.name;
+}
+
+BlockPanel::BlockPanel (Rig& r, bool alone) : rig (r), standalone (alone)
+{
+    back.onClick = [this] { if (onStep) onStep (-1); }; forward.onClick = [this] { if (onStep) onStep (1); }; done.onClick = [this] { if (onClose) onClose(); }; done.outlined = true; done.setTooltip ("Volver a la pedalera. Tecla Esc"); for (auto* b : { &back, &forward, &done }) addAndMakeVisible (b);
+}
+void BlockPanel::clear() { sections.clear(); knobs.clear(); fields.clear(); buttons.clear(); curve.reset(); device.reset(); power.reset(); remove.reset(); copy.reset(); filePick.reset(); filePrev.reset(); fileNext.reset(); reduction.reset(); shownBlock.reset(); role = Role::normal; status = false; fileLine = warning = {}; tint = colours::accent; }
 
 Binding BlockPanel::bindParam (std::uint32_t uid, int i)
 {
@@ -83,11 +127,13 @@ Binding BlockPanel::bindParam (std::uint32_t uid, int i)
              [this, uid, i] { const auto* m = rig.mapping (uid, i); return m != nullptr ? m->cc : -1; }, {} };
 }
 Binding BlockPanel::bindAtomic (std::atomic<float>& a) { return { [&a] { return a.load(); }, [&a] (float v) { a = v; }, {}, {}, {} }; }
-void BlockPanel::addKnob (const ParamInfo& p, Binding b) { addAndMakeVisible (knobs.add (new ParamKnob (p, std::move (b), ink, cap))); }
+BlockPanel::Section& BlockPanel::section (const String& t) { for (auto& s : sections) if (s.title == t) return s; Section s; s.title = t; s.tint = tint; sections.push_back (std::move (s)); return sections.back(); }
+void BlockPanel::addKnob (const String& where, const ParamInfo& p, Binding b) { auto& s = section (where); s.knobs.push_back (knobs.add (new ParamKnob (p, std::move (b), s.tint))); addAndMakeVisible (knobs.getLast()); }
+void BlockPanel::addField (const String& where, std::unique_ptr<Field> f) { auto& s = section (where); s.fields.push_back (fields.add (std::move (f))); addAndMakeVisible (fields.getLast()); }
 
 void BlockPanel::show (Selection s)
 {
-    selection = s; clear();
+    selection = s; clear(); total = (int) rig.slots().size(); place = 0;
     if (s.kind == Selection::Kind::input) buildInput();
     else if (s.kind == Selection::Kind::output) buildOutput();
     else if (auto* slot = s.kind == Selection::Kind::block ? rig.find (s.uid) : nullptr) buildBlock (*slot);
@@ -97,67 +143,66 @@ void BlockPanel::show (Selection s)
 
 void BlockPanel::buildBlock (Slot& slot)
 {
-    const auto& t = *slot.type; const auto uid = slot.uid; shownBlock = slot.block; title = u8 (t.name); subtitle = u8 (t.description);
-    amp = std::strcmp (t.id, "amp") == 0; face = enamel (t); if (amp) face = Colour (0xff3b3631); if (t.group == Group::cab) face = Colour (0xff3a332b);
-    const bool light = face.getPerceivedBrightness() > 0.55f; ink = light ? Colour (0xff1c1a17) : colours::ivory; cap = light ? Colour (0xff2b2925) : Colour (0xff1c1d21);
+    const auto& t = *slot.type; const auto uid = slot.uid; shownBlock = slot.block; title = u8 (t.name); subtitle = u8 (t.description); tint = glow (t); for (int i = 0; i < total; ++i) if (rig.slots()[(size_t) i].uid == uid) place = i + 1;
+    role = t.role; status = slot.block->status().empty() == false; const bool eq = std::strcmp (t.id, "eq") == 0;
+    if (role != Role::split)
+    {
+        power = std::make_unique<BarButton> (powerText (slot.block->on), role == Role::join ? u8 ("Con los dos caminos o solo con el A") : u8 ("Enciende o apaga el bloque. Espacio en la cadena"), Icon::power); power->lit = colours::good; power->setToggleState (slot.block->on, dontSendNotification);
+        power->onClick = [this, uid] { if (auto* x = rig.find (uid)) rig.setOn (uid, ! x->block->on); poll(); }; addAndMakeVisible (*power);
+    }
+    if (role == Role::normal) { copy = std::make_unique<BarButton> ("", "Duplicar", Icon::copy); copy->onClick = [this, uid] { rig.duplicateBlock (uid); }; addAndMakeVisible (*copy); device = std::make_unique<DeviceView> (rig, uid); addAndMakeVisible (*device); }
+    remove = std::make_unique<BarButton> ("", role == Role::normal ? "Quitar de la cadena" : "Quitar los dos caminos", Icon::remove); remove->onClick = [this, uid] { const auto id = uid; MessageManager::callAsync ([safe = SafePointer<BlockPanel> (this), id] { if (safe) safe->rig.removeBlock (id); }); }; addAndMakeVisible (*remove);
 
-    role = t.role; status = slot.block->status().empty() == false;
-    power = std::make_unique<BarButton> (powerText (slot.block->on), role == Role::join ? u8 ("Con los dos caminos o solo con el A") : u8 ("Enciende o apaga el bloque")); power->setToggleState (slot.block->on, dontSendNotification);
-    power->onClick = [this, uid] { if (auto* x = rig.find (uid)) rig.setOn (uid, ! x->block->on); poll(); }; addAndMakeVisible (*power); if (role == Role::split) power.reset();
-    copy = std::make_unique<BarButton> ("Duplicar"); copy->quiet = true; copy->onClick = [this, uid] { rig.duplicateBlock (uid); }; addAndMakeVisible (*copy); if (role != Role::normal) copy.reset();
-    remove = std::make_unique<BarButton> (role == Role::normal ? "Quitar" : "Quitar caminos"); remove->quiet = true; remove->onClick = [this, uid] { const auto id = uid; MessageManager::callAsync ([safe = SafePointer<BlockPanel> (this), id] { if (safe) safe->rig.removeBlock (id); }); }; addAndMakeVisible (*remove);
-
+    String options = "Modo";
     if (t.file != FileKind::none)
     {
-        const auto& f = slot.block->file;
-        fileLine = f.loaded ? u8 (f.detail) + (t.file == FileKind::nam ? u8 (" · ") + String (f.modelRate / 1000.0, 1) + " kHz" + (f.calibrated ? u8 (" · con calibración") : String()) : String()) : t.file == FileKind::nam ? u8 ("Arrastra un archivo .nam o elígelo de tu biblioteca. Sin captura, la señal pasa intacta.") : t.file == FileKind::reference ? String() : u8 ("Cabina incluida. Arrastra un WAV para usar tu propia respuesta.");
+        const auto& f = slot.block->file; options = t.file == FileKind::nam ? "Captura" : t.file == FileKind::ir ? "Cabina" : "Referencia"; section (options).file = true;
+        fileLine = f.loaded ? u8 (f.detail) + (t.file == FileKind::nam ? u8 (" · ") + String (f.modelRate / 1000.0, 1) + " kHz" + (f.calibrated ? u8 (" · con calibración") : String()) : String()) : t.file == FileKind::nam ? u8 ("Arrastra un .nam aquí o elígelo. Sin captura, la señal pasa intacta.") : t.file == FileKind::reference ? u8 ("Arrastra aquí la grabación que quieres imitar.") : u8 ("Cabina incluida. Arrastra un WAV para usar el tuyo.");
         if (slot.problem.isNotEmpty()) { warning = slot.problem; status = false; }
         else if (f.includesCab) for (auto& other : rig.slots()) if (other.type->group == Group::cab && other.block->on) { warning = u8 ("Esta captura ya incluye cabina. Apaga el bloque Cabina para no filtrar dos veces."); break; }
-        filePick = std::make_unique<BarButton> (f.loaded ? u8 (f.title) : t.file == FileKind::nam ? u8 ("Elegir captura") : t.file == FileKind::reference ? u8 ("Elegir grabación") : u8 ("Elegir IR")); filePick->onClick = [this] { chooseFile(); }; addAndMakeVisible (*filePick);
-        filePrev = std::make_unique<BarButton> (u8 ("‹"), "Archivo anterior de la biblioteca"); fileNext = std::make_unique<BarButton> (u8 ("›"), "Archivo siguiente de la biblioteca"); filePrev->size = fileNext->size = 20;
+        filePick = std::make_unique<BarButton> (f.loaded ? u8 (f.title) : t.file == FileKind::nam ? u8 ("Elegir captura") : t.file == FileKind::reference ? u8 ("Elegir grabación") : u8 ("Elegir IR")); filePick->lit = tint; filePick->outlined = true; filePick->size = 13.5f; filePick->onClick = [this] { chooseFile(); }; addAndMakeVisible (*filePick);
+        filePrev = std::make_unique<BarButton> ("", "Archivo anterior de la biblioteca", Icon::left); fileNext = std::make_unique<BarButton> ("", "Archivo siguiente de la biblioteca", Icon::right); filePrev->size = fileNext->size = 13;
         filePrev->onClick = [this] { stepFile (-1); }; fileNext->onClick = [this] { stepFile (1); }; addAndMakeVisible (*filePrev); addAndMakeVisible (*fileNext);
     }
     if (status) warning = u8 (slot.block->status());
-    if (std::strcmp (t.id, "eq") == 0 || t.group == Group::cab || t.file == FileKind::reference) { curve = std::make_unique<CurveView> (rig, uid); addAndMakeVisible (*curve); }
+    if (eq || t.group == Group::cab || t.file == FileKind::reference) { curve = std::make_unique<CurveView> (rig, uid); addAndMakeVisible (*curve); }
     if (std::strcmp (t.id, "compresor") == 0) { reduction = std::make_unique<Meter>(); reduction->horizontal = true; addAndMakeVisible (*reduction); }
+    if (eq) for (const auto& [name, c] : { std::pair { "Cortes", 0xff9c9cacu }, { "Graves", 0xffecc954u }, { "Medios 1", 0xfff08b4cu }, { "Medios 2", 0xff62cfc4u }, { "Agudos", 0xffb08ce6u } }) section (name).tint = Colour (c);      // como los puntos de la curva
 
     for (int i = 0; i < (int) t.params.size(); ++i)
     {
         const auto& p = t.params[(size_t) i];
-        if (p.unit == Unit::choice) { if (t.group == Group::cab && slot.block->file.loaded) continue; addAndMakeVisible (choices.add (new ChoiceRow (p, bindParam (uid, i), ink))); }
-        else if (p.unit == Unit::toggle) addAndMakeVisible (switches.add (new Switch (u8 (p.name), bindParam (uid, i), ink)));
-        else
-        {
-            auto b = bindParam (uid, i);
-            const bool time = std::strcmp (p.id, "tiempo") == 0;
-            if (const int figure = t.indexOf ("figura"); figure >= 0 && (time || std::strcmp (p.id, "velocidad") == 0))         // con figura manda el tempo
-                b.ruled = [this, uid, i, figure, time] { auto* s = rig.find (uid); const int f = s != nullptr ? roundToInt (s->block->param[(size_t) figure].load()) : 0; if (f == 0) return String(); const float ms = delayFigureMs (f, (float) rig.bpm()); return formatValue (s->type->params[(size_t) i], time ? ms : 1000.0f / ms); };
-            addKnob (p, std::move (b));
-        }
+        if (p.unit == Unit::choice) { if (t.group == Group::cab && slot.block->file.loaded) continue; addField (options, std::make_unique<Stepper> (p, bindParam (uid, i))); continue; }
+        if (p.unit == Unit::toggle) { addField (options, std::make_unique<Switch> (u8 (p.name), bindParam (uid, i), tint)); continue; }
+        auto b = bindParam (uid, i); const bool time = std::strcmp (p.id, "tiempo") == 0;
+        if (const int figure = t.indexOf ("figura"); figure >= 0 && (time || std::strcmp (p.id, "velocidad") == 0))         // con figura manda el tempo
+            b.ruled = [this, uid, i, figure, time] { auto* s = rig.find (uid); const int f = s != nullptr ? roundToInt (s->block->param[(size_t) figure].load()) : 0; if (f == 0) return String(); const float ms = delayFigureMs (f, (float) rig.bpm()); return formatValue (s->type->params[(size_t) i], time ? ms : 1000.0f / ms); };
+        auto shown = p; shown.name = shortName (t, p); addKnob (u8 (sectionOf (t, p)), shown, std::move (b));
     }
+    std::stable_partition (sections.begin(), sections.end(), [] (const Section& s) { return s.title != "Salida"; });       // la salida, siempre al final
 }
 
 void BlockPanel::buildInput()
 {
-    auto& e = rig.engine; title = "Entrada"; face = colours::panel; ink = colours::ivory; cap = Colour (0xff3a3f47);
+    auto& e = rig.engine; title = "Entrada"; const auto flag = [] (std::atomic<bool>& a) { return Binding { [&a] { return a ? 1.0f : 0.0f; }, [&a] (float v) { a = v > 0.5f; }, {}, {}, {} }; };
     subtitle = u8 ("Vale para todos los presets. Toca fuerte y busca que el medidor quede en verde o ámbar, sin llegar al rojo.");
     ParamInfo channel { "canal", "Canal", 0, 2, 0, Unit::choice, 0, { "Entrada 1", "Entrada 2", "Estéreo" } };
-    addAndMakeVisible (choices.add (new ChoiceRow (channel, { [&e] { return (float) e.inputChannel.load(); }, [&e] (float v) { e.inputChannel = (int) v; }, {}, {}, {} }, ink)));
-    if (standalone) addAndMakeVisible (switches.add (new Switch (u8 ("Entrada activada"), { [&e] { return e.inputEnabled ? 1.0f : 0.0f; }, [&e] (float v) { e.inputEnabled = v > 0.5f; }, {}, {}, {} }, ink)));
-    addAndMakeVisible (switches.add (new Switch (u8 ("Puerta de ruido"), { [&e] { return e.gateOn ? 1.0f : 0.0f; }, [&e] (float v) { e.gateOn = v > 0.5f; }, {}, {}, {} }, ink)));
-    addKnob ({ "g", "Ganancia", -24, 24, 0, Unit::dB }, bindAtomic (e.inputGainDb)); addKnob ({ "u", "Umbral puerta", -90, -20, -62, Unit::dB }, bindAtomic (e.gateThresholdDb));
-    addKnob ({ "r", "Cierre puerta", 10, 600, 90, Unit::ms, 120 }, bindAtomic (e.gateReleaseMs)); addKnob ({ "n", "Nivel interfaz", 0, 24, 12, Unit::dBu }, bindAtomic (e.interfaceDbu));
+    addField ("Guitarra", std::make_unique<Stepper> (channel, Binding { [&e] { return (float) e.inputChannel.load(); }, [&e] (float v) { e.inputChannel = (int) v; }, {}, {}, {} }));
+    if (standalone) addField ("Guitarra", std::make_unique<Switch> (u8 ("Entrada activada"), flag (e.inputEnabled), tint));
+    addField ("Guitarra", std::make_unique<Switch> (u8 ("Puerta de ruido"), flag (e.gateOn), tint));
+    addKnob ("Nivel", { "g", "Ganancia", -24, 24, 0, Unit::dB }, bindAtomic (e.inputGainDb)); addKnob ("Nivel", { "n", "Nivel interfaz", 0, 24, 12, Unit::dBu }, bindAtomic (e.interfaceDbu));
+    addKnob ("Puerta", { "u", "Umbral", -90, -20, -62, Unit::dB }, bindAtomic (e.gateThresholdDb)); addKnob ("Puerta", { "r", "Cierre", 10, 600, 90, Unit::ms, 120 }, bindAtomic (e.gateReleaseMs));
     warning = u8 ("Nivel interfaz: el máximo de entrada en dBu que indica el manual de tu interfaz. Si no lo sabes, deja 12.");
-    if (standalone) { auto* b = buttons.add (new BarButton ("Configurar audio")); b->onClick = [this] { if (onOpenAudio) onOpenAudio(); }; addAndMakeVisible (b); }
+    if (standalone) { auto* b = buttons.add (new BarButton ("Configurar audio", {}, Icon::audio)); b->onClick = [this] { if (onOpenAudio) onOpenAudio(); }; addAndMakeVisible (b); }
 }
 
 void BlockPanel::buildOutput()
 {
-    auto& e = rig.engine; title = "Salida"; face = colours::panel; ink = colours::ivory; cap = Colour (0xff3a3f47);
+    auto& e = rig.engine; title = "Salida"; const auto flag = [] (std::atomic<bool>& a) { return Binding { [&a] { return a ? 1.0f : 0.0f; }, [&a] (float v) { a = v > 0.5f; }, {}, {}, {} }; };
     subtitle = u8 ("El volumen general vale para todos los presets. El del preset se guarda con él.");
-    addKnob ({ "s", "Volumen general", -40, 12, 0, Unit::dB }, bindAtomic (e.outputGainDb));
-    addKnob ({ "p", "Volumen del preset", -24, 12, 0, Unit::dB }, { [this] { return rig.presetLevelDb(); }, [this] (float v) { rig.setPresetLevelDb (v); }, {}, {}, {} });
-    addAndMakeVisible (switches.add (new Switch (u8 ("Protección contra picos"), { [&e] { return e.limiterOn ? 1.0f : 0.0f; }, [&e] (float v) { e.limiterOn = v > 0.5f; }, {}, {}, {} }, ink)));
+    addField (u8 ("Protección"), std::make_unique<Switch> (u8 ("Contra picos"), flag (e.limiterOn), tint)); addField (u8 ("Protección"), std::make_unique<Switch> ("Silenciar", flag (e.outputMute), colours::warn));
+    addKnob ("General", { "s", "Volumen general", -40, 12, 0, Unit::dB }, bindAtomic (e.outputGainDb));
+    addKnob ("Preset", { "p", "Volumen del preset", -24, 12, 0, Unit::dB }, { [this] { return rig.presetLevelDb(); }, [this] (float v) { rig.setPresetLevelDb (v); }, {}, {}, {} });
     if (standalone) { auto* b = buttons.add (new BarButton ("Abrir grabaciones")); b->onClick = [this] { rig.libraryFolder().getChildFile ("Grabaciones").startAsProcess(); }; addAndMakeVisible (b); }
 }
 
@@ -190,74 +235,83 @@ void BlockPanel::stepFile (int d)
 
 void BlockPanel::poll()
 {
-    for (auto* k : knobs) k->poll(); for (auto* c : choices) c->poll(); for (auto* s : switches) s->poll(); if (curve) curve->poll();
+    for (auto* k : knobs) k->poll(); for (auto* f : fields) f->poll(); if (curve) curve->poll(); if (device) device->poll();
     if (selection.kind != Selection::Kind::block) return;
     auto* s = rig.find (selection.uid); if (s == nullptr) return;
     const bool on = s->block->on; if (power && power->getToggleState() != on) { power->setToggleState (on, dontSendNotification); power->setButtonText (powerText (on)); repaint(); }
-    if (status) if (const auto t = u8 (s->block->status()); t != warning) { warning = t; repaint (plate); }
+    if (status) if (const auto t = u8 (s->block->status()); t != warning) { warning = t; repaint (strip); }
     if (reduction) reduction->set (dbToGain (-60.0f + 3.0f * std::min (20.0f, s->block->aux.load())));
 }
 
 void BlockPanel::paint (Graphics& g)
 {
-    g.fillAll (colours::stage);
-    if (selection.kind == Selection::Kind::none) { g.setColour (colours::dim); g.setFont (text (16)); g.drawFittedText (u8 ("Elige un bloque de la pedalera para ver sus controles"), getLocalBounds(), Justification::centred, 2); return; }
-    auto head = getLocalBounds().reduced (18, 0).removeFromTop (60);
-    g.setColour (colours::ivory); g.setFont (label (25, true)); g.drawText (title, head.removeFromTop (36).withTrimmedTop (6), Justification::centredLeft);
-    g.setColour (colours::dim); g.setFont (text (14)); g.drawFittedText (subtitle, head.withTrimmedTop (-1), Justification::topLeft, 1, 0.85f);
-
-    const auto p = plate.toFloat(); const bool on = selection.kind != Selection::Kind::block || (shownBlock != nullptr && shownBlock->on);
-    auto body = on ? face : face.withMultipliedSaturation (0.5f).darker (0.35f);
-    if (amp)
+    g.fillAll (colours::stage); g.setGradientFill (ColourGradient (tint.withAlpha (0.75f), (float) getWidth() * 0.5f, 0, tint.withAlpha (0.0f), 0, 0, true)); g.fillRect (0, 0, getWidth(), 1);
+    if (selection.kind == Selection::Kind::none) return;
+    auto n = nameBox; card (g, n.toFloat(), colours::panel, colours::line, 9); n = n.reduced (12, 0); g.setColour (tint); g.setFont (text (17, true)); g.drawFittedText (title, n.withBottom (n.getCentreY() + 5), Justification::centredLeft, 1, 0.8f);
+    g.setColour (colours::faint.brighter (0.2f)); g.setFont (text (11.5f)); g.drawText (place > 0 ? "Bloque " + String (place) + " de " + String (total) : String ("Para todos los presets"), n.withTop (n.getCentreY() + 3), Justification::centredLeft);
+    g.setColour (colours::dim); g.setFont (text (13.5f)); if (helpBox.getWidth() > 120) g.drawFittedText (subtitle, helpBox, Justification::centredLeft, 2, 0.85f);
+    for (auto& s : sections) if (! s.box.isEmpty())
     {
-        // Panel metálico enmarcado por el forro del amplificador.
-        g.setColour (Colour (0xff14110f)); g.fillRoundedRectangle (p, 8); g.setColour (colours::ivory.withAlpha (0.45f)); g.drawRoundedRectangle (p.reduced (5), 5, 1.4f);
-        const auto in = p.reduced (11); g.setGradientFill (ColourGradient (body.brighter (0.16f), in.getX(), in.getY(), body.darker (0.12f), in.getX(), in.getBottom(), false)); g.fillRoundedRectangle (in, 3);
+        const auto r = s.box.toFloat(); card (g, r, colours::panel.interpolatedWith (s.tint, 0.045f), colours::line.interpolatedWith (s.tint, 0.16f), 11);
+        g.setColour (s.tint); g.setFont (caps (11.5f)); g.drawFittedText (upper (s.title), s.box.withHeight (28).reduced (6, 0).withTrimmedTop (3), Justification::centred, 1, 0.7f);
     }
-    else { g.setGradientFill (ColourGradient (body.brighter (0.10f), p.getX(), p.getY(), body.darker (0.16f), p.getX(), p.getBottom(), false)); g.fillRoundedRectangle (p, 8); g.setColour (Colours::white.withAlpha (0.14f)); g.drawLine (p.getX() + 8, p.getY() + 1, p.getRight() - 8, p.getY() + 1, 1.2f); }
-    if (selection.kind == Selection::Kind::block)
-    {
-        const float o = 11; for (auto c : { p.getTopLeft().translated (o, o), p.getTopRight().translated (-o, o), p.getBottomLeft().translated (o, -o), p.getBottomRight().translated (-o, -o) })
-        { if (amp) break; const auto screw = Rectangle<float> (7, 7).withCentre (c); g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (screw.expanded (1)); g.setColour (Colour (0xffb8bcc1)); g.fillEllipse (screw); g.setColour (Colours::black.withAlpha (0.5f)); g.drawLine (screw.getX() + 1.5f, screw.getBottom() - 1.5f, screw.getRight() - 1.5f, screw.getY() + 1.5f, 1.1f); }
-    }
-    if (reduction) { g.setColour (ink); g.setFont (label (13)); g.drawText (u8 ("Reducción"), reduction->getBounds().translated (-88, 0).withWidth (80).expanded (0, 6), Justification::centredRight); }
-    if (fileLine.isNotEmpty() && fileNext) { g.setColour (ink.withAlpha (0.85f)); g.setFont (text (13)); const int x = fileNext->getRight() + 14; g.drawFittedText (fileLine, { x, fileNext->getY(), std::max (10, plate.getRight() - 24 - x), fileNext->getHeight() }, Justification::centredLeft, 2, 0.8f); }
-    if (warning.isNotEmpty()) { const bool bad = selection.kind == Selection::Kind::block; g.setColour (status ? ink : bad ? colours::lamp : colours::dim); g.setFont (text (13.5f)); g.drawFittedText (warning, plate.withTop (plate.getBottom() - 30).reduced (24, 4), Justification::centredLeft, 1, 0.7f); }
+    if (! fileBox.isEmpty()) { g.setColour (colours::dim); g.setFont (text (12)); g.drawFittedText (fileLine, fileBox, Justification::centredLeft, 2, 0.8f); }
+    auto line = strip; if (reduction) { g.setColour (colours::dim); g.setFont (caps (11)); g.drawText (u8 ("REDUCCIÓN"), line.removeFromLeft (92), Justification::centredLeft); }
+    else if (warning.isNotEmpty()) { const bool bad = selection.kind == Selection::Kind::block && ! status; g.setColour (status ? colours::ivory : bad ? colours::warn : colours::dim); g.setFont (text (13)); g.drawFittedText (warning, line, Justification::centredLeft, 1, 0.7f); }
 }
 
-void BlockPanel::layoutKnobs (Rectangle<int> r)
+void BlockPanel::layoutFields (Section& s, Rectangle<int> r)
 {
-    const int n = knobs.size(); if (n == 0) return;
-    // Busca el reparto en filas que da las perillas más grandes.
-    int bestRows = 1; float best = 0;
-    for (int rows = 1; rows <= 3; ++rows) { const int cols = (n + rows - 1) / rows; const float size = std::min ({ (float) r.getWidth() / (float) cols - 14, (float) r.getHeight() / (float) rows - 42, 104.0f }); if (size > best + 4) { best = size; bestRows = rows; } }
-    const int cols = (n + bestRows - 1) / bestRows, cw = std::min (r.getWidth() / cols, (int) best + 58), ch = std::min (r.getHeight() / bestRows, (int) best + 52);
-    const int top = r.getCentreY() - ch * bestRows / 2;
-    for (int i = 0; i < n; ++i) { const int row = i / cols, inRow = std::min (cols, n - row * cols), x0 = r.getCentreX() - cw * inRow / 2; knobs[i]->setBounds (Rectangle<int> (x0 + (i % cols) * cw, top + row * ch, cw, ch).reduced (3, 2)); }
+    s.box = r; r = r.reduced (12, 0).withTrimmedTop (32).withTrimmedBottom (8); fileBox = s.file ? Rectangle<int>() : fileBox;
+    if (s.file)
+    {
+        auto row = r.removeFromTop (32); fileNext->setBounds (row.removeFromRight (27)); row.removeFromRight (3); filePrev->setBounds (row.removeFromRight (27)); row.removeFromRight (5); filePick->setBounds (row); r.removeFromTop (4); fileBox = r.removeFromTop (34); r.removeFromTop (6);
+    }
+    const int n = (int) s.fields.size(); if (n == 0) return; const int each = Field::height + 8, perColumn = std::clamp ((r.getHeight() + 8) / each, 1, n), columns = (n + perColumn - 1) / perColumn, w = (r.getWidth() - 10 * (columns - 1)) / columns, spare = s.file ? 0 : std::max (0, r.getHeight() + 8 - perColumn * each) / 2;
+    for (int i = 0; i < n; ++i) s.fields[(size_t) i]->setBounds (r.getX() + (i / perColumn) * (w + 10), r.getY() + spare + (i % perColumn) * each, w, Field::height);
+}
+
+void BlockPanel::layoutKnobs (Rectangle<int> r, int maxRows)
+{
+    std::vector<Section*> list; for (auto& s : sections) if (! s.knobs.empty()) list.push_back (&s); if (list.empty()) return;
+    // Busca el reparto en filas que da las perillas más grandes; a igualdad, menos filas.
+    const int k = (int) list.size(), pads = 8 * (k - 1) + 14 * k; int rows = 1, cellW = 0; float best = 0;
+    for (int n = 1; n <= maxRows; ++n)
+    {
+        int columns = 0; for (auto* s : list) columns += ((int) s->knobs.size() + n - 1) / n; const int w = (r.getWidth() - pads) / columns; const float d = std::min ({ (float) w - 12, (float) (r.getHeight() - 34) / (float) n - ParamKnob::extra, 96.0f });
+        if (d > best + 6) { best = d; rows = n; cellW = w; }
+    }
+    cellW = std::min (cellW, 240); int x = r.getX();
+    for (auto* s : list)
+    {
+        const int n = (int) s->knobs.size(), columns = (n + rows - 1) / rows, used = (n + columns - 1) / columns, w = columns * cellW + 14; s->box = { x, r.getY(), w, r.getHeight() }; x += w + 8;
+        const auto in = s->box.reduced (7, 0).withTrimmedTop (28).withTrimmedBottom (6); const int h = in.getHeight() / used;
+        for (int i = 0; i < n; ++i) { const int row = i / columns, inRow = std::min (columns, n - row * columns); auto* b = s->knobs[(size_t) i]; b->dialSize = (int) (used < rows ? std::min ({ best * 1.25f, 104.0f, (float) cellW - 8 }) : best); b->setBounds (in.getX() + (columns - inRow) * cellW / 2 + (i % columns) * cellW, in.getY() + row * h, cellW, h); b->resized(); }
+    }
 }
 
 void BlockPanel::resized()
 {
-    auto r = getLocalBounds().reduced (18, 0); auto head = r.removeFromTop (60).withTrimmedTop (8).withHeight (32); r.removeFromBottom (16);
-    if (remove) { remove->setBounds (head.removeFromRight (role == Role::normal ? 70 : 130)); head.removeFromRight (4); } if (copy) { copy->setBounds (head.removeFromRight (80)); head.removeFromRight (8); } if (power) power->setBounds (head.removeFromRight (104));
-    for (auto* b : buttons) { b->setBounds (head.removeFromRight (160)); head.removeFromRight (6); }
-    plate = r; auto in = plate.reduced (amp ? 28 : 24, amp ? 20 : 14); if (warning.isNotEmpty()) in.removeFromBottom (18);
-    if (filePick) { auto row = in.removeFromTop (32); filePick->setBounds (row.removeFromLeft (std::min (280, row.getWidth() / 2))); row.removeFromLeft (4); filePrev->setBounds (row.removeFromLeft (32)); row.removeFromLeft (4); fileNext->setBounds (row.removeFromLeft (32)); in.removeFromTop (8); }
-    if (choices.size() + switches.size() > 0)
+    for (auto& s : sections) s.box = {}; fileBox = strip = deviceBox = {}; auto r = getLocalBounds().reduced (14, 0); auto head = r.removeFromTop (56).withSizeKeepingCentre (r.getWidth(), 40); r.removeFromBottom (12);
+    if (selection.kind == Selection::Kind::none) return;
+    back.setBounds (head.removeFromLeft (28)); head.removeFromLeft (4); nameBox = head.removeFromLeft (std::clamp (GlyphArrangement::getStringWidthInt (text (17, true), title) + 30, 160, 230)); head.removeFromLeft (4); forward.setBounds (head.removeFromLeft (28)); head.removeFromLeft (14); head = head.withSizeKeepingCentre (head.getWidth(), 34);
+    done.setBounds (head.removeFromRight (74)); head.removeFromRight (7); if (remove) { remove->setBounds (head.removeFromRight (36)); head.removeFromRight (7); } if (copy) { copy->setBounds (head.removeFromRight (36)); head.removeFromRight (7); } if (power) { power->setBounds (head.removeFromRight (116)); head.removeFromRight (7); }
+    for (auto* b : buttons) { b->setBounds (head.removeFromRight (168)); head.removeFromRight (7); } helpBox = head.withTrimmedRight (10);
+
+    if (reduction || warning.isNotEmpty()) { strip = r.removeFromBottom (24).withTrimmedTop (6); if (reduction) reduction->setBounds (strip.withTrimmedLeft (96).withWidth (std::min (320, strip.getWidth() - 96)).withSizeKeepingCentre (std::min (320, strip.getWidth() - 96), 7)); }
+    const bool eq = knobs.size() > 11;
+    if (device)
     {
-        auto row = in.removeFromTop (choices.isEmpty() ? 26 : 48);
-        for (auto* c : choices) { c->setBounds (row.removeFromLeft (std::min (c->naturalWidth(), row.getWidth()))); row.removeFromLeft (26); }
-        for (auto* s : switches) { s->setBounds (row.removeFromLeft (std::min (s->naturalWidth(), row.getWidth())).withTrimmedTop (choices.isEmpty() ? 0 : 20)); row.removeFromLeft (20); }
-        in.removeFromTop (6);
+        // El aparato ocupa lo que pide su dibujo, sin quitarle sitio a los controles.
+        const auto* s = rig.find (selection.uid); const int most = r.getWidth() * (eq ? 11 : knobs.size() > 6 ? 21 : 26) / 100, wanted = s != nullptr ? (int) DeviceArt::width (*s->type, (float) std::min (260, r.getHeight() - 28)) + 34 : 0;
+        if (eq && r.getWidth() < 1100) device->setBounds (0, 0, 0, 0); else { deviceBox = r.removeFromLeft (std::min (most, wanted)); device->setBounds (deviceBox); r.removeFromLeft (8); }
     }
-    if (reduction) { reduction->setBounds (in.removeFromBottom (12).withTrimmedLeft (110).withTrimmedRight (40)); in.removeFromBottom (6); }
-    if (curve)
+    for (auto& s : sections) if (s.file || ! s.fields.empty())
     {
-        const bool eq = knobs.size() > 8;
-        if (eq) { const int h = std::max (90, in.getHeight() - 104); curve->setBounds (in.removeFromTop (h)); in.removeFromTop (6);
-                  const int w = in.getWidth() / std::max (1, knobs.size()); for (int i = 0; i < knobs.size(); ++i) knobs[i]->setBounds (in.getX() + i * w, in.getY(), w, in.getHeight()); return; }
-        curve->setBounds (in.removeFromRight (in.getWidth() * 2 / 5).reduced (0, 4)); in.removeFromRight (16);
+        const int room = r.getHeight() - 40 - (s.file ? 76 : 0) + 8, perColumn = std::max (1, room / (Field::height + 8)), columns = std::max (1, ((int) s.fields.size() + perColumn - 1) / perColumn); const int w = std::min (r.getWidth() / 2, std::max (s.file ? 236 : 0, columns * (role == Role::split ? 250 : 156) + 24));
+        layoutFields (s, r.removeFromLeft (w)); r.removeFromLeft (8);
     }
-    layoutKnobs (in);
+    if (curve) { const int knobsH = eq ? 128 : 134; curve->setBounds (r.removeFromTop (std::max (60, r.getHeight() - knobsH - 8))); r.removeFromTop (8); }
+    layoutKnobs (r, curve ? 1 : 3);
 }
 } // namespace gsc

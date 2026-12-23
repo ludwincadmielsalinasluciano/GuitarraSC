@@ -100,7 +100,7 @@ public:
     int scene() const noexcept { return sceneIndex; }
     bool sceneUsed (int i) const noexcept { return i == sceneIndex || std::any_of (chain.begin(), chain.end(), [i] (auto& s) { return s.scenes[(size_t) i].has_value(); }); }
     void selectScene (int);
-    static juce::String sceneLetter (int i) { return juce::String::charToString ((juce::juce_wchar) ('A' + i)); }
+    static juce::String sceneTag (int i) { return juce::String (i + 1); }      // el mismo número que su tecla y su pulsador
     const juce::String& sceneName (int i) const noexcept { return sceneNames[(size_t) i]; }      // vacío si no tiene
     void setSceneName (int, const juce::String&);
     void copySceneTo (int);

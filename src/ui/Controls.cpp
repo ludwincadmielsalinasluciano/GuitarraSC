@@ -4,34 +4,39 @@ namespace gsc
 {
 using namespace juce;
 
-ParamKnob::ParamKnob (const ParamInfo& p, Binding b, Colour inkColour, Colour cap) : info (p), bind (std::move (b)), ink (inkColour)
+ParamKnob::ParamKnob (const ParamInfo& p, Binding b, Colour tint) : info (p), bind (std::move (b))
 {
-    setTitle (u8 (p.name));
+    setTitle (u8 (p.name)); dial.tint = tint;
     dial.setSliderStyle (Slider::RotaryHorizontalVerticalDrag); dial.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
     dial.setRotaryParameters (-2.36f, 2.36f, true); dial.setMouseDragSensitivity (190); dial.setTitle (u8 (p.name)); dial.setWantsKeyboardFocus (true);
     dial.setRange (p.min, p.max, 0.0); if (p.centre > 0) dial.setSkewFactorFromMidPoint (p.centre);
     dial.setDoubleClickReturnValue (true, p.def); dial.setScrollWheelEnabled (true);
     dial.textFromValueFunction = [this] (double v) { return formatValue (info, (float) v); };
-    dial.setColour (Slider::thumbColourId, cap); dial.setColour (Slider::rotarySliderOutlineColourId, colours::ivory); dial.setColour (Slider::rotarySliderFillColourId, colours::lamp);
     dial.setValue (bind.get(), dontSendNotification);
     dial.onValueChange = [this] { bind.set ((float) dial.getValue()); value.setText (formatValue (info, (float) dial.getValue()), dontSendNotification); };
     dial.onMenu = [this] { if (bind.menu) bind.menu (dial); };
     addAndMakeVisible (dial);
-    value.setText (formatValue (info, bind.get()), dontSendNotification); value.setJustificationType (Justification::centred); value.setFont (label (14.5f)); value.setEditable (false, true, false);
-    value.setColour (Label::textColourId, ink); value.setColour (Label::textWhenEditingColourId, colours::ivory); value.setColour (Label::backgroundWhenEditingColourId, colours::deck); value.setBorderSize ({ 0, 0, 0, 0 });
+    value.setText (formatValue (info, bind.get()), dontSendNotification); value.setJustificationType (Justification::centred); value.setFont (text (15.0f, true)); value.setEditable (false, true, false);
+    value.setColour (Label::textWhenEditingColourId, colours::ivory); value.setColour (Label::backgroundWhenEditingColourId, colours::deck); value.setBorderSize ({ 0, 0, 0, 0 });
     value.setTooltip (u8 ("Doble clic para escribir el valor")); value.setMinimumHorizontalScale (0.7f);
     value.onTextChange = [this] { const auto v = std::clamp ((float) parseValue (info, value.getText()), info.min, info.max); bind.set (v); dial.setValue (v, dontSendNotification); value.setText (formatValue (info, v), dontSendNotification); };
     addAndMakeVisible (value);
 }
+void ParamKnob::Dial::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1); const auto t = [this] (double v) { return (float) valueToProportionOfLength (v); };
+    drawDial (g, r, t (getValue()), getMinimum() < 0 && getMaximum() > 0 ? t (0.0) : 0.0f, tint, isEnabled());
+    if (showsFocus (*this)) { g.setColour (colours::ivory.withAlpha (0.7f)); g.drawEllipse (r.reduced (r.getWidth() * 0.19f), 1.2f); }
+}
 void ParamKnob::resized()
 {
-    auto r = getLocalBounds(); value.setBounds (r.removeFromBottom (18)); r.removeFromTop (19);
-    const int d = std::min (r.getWidth(), r.getHeight()); dial.setBounds (r.withSizeKeepingCentre (d, d));
+    const int d = std::min ({ dialSize, getWidth(), getHeight() - extra }); auto r = getLocalBounds().withSizeKeepingCentre (getWidth(), d + extra);
+    r.removeFromTop (20); dial.setBounds (r.removeFromTop (d).withSizeKeepingCentre (d, d)); value.setBounds (r.removeFromBottom (22));
 }
 void ParamKnob::paint (Graphics& g)
 {
-    g.setColour (ink); g.setFont (label (14.0f, true)); g.drawFittedText (u8 (info.name), getLocalBounds().removeFromTop (18), Justification::centred, 1, 0.7f);
-    if (shownCc >= 0) { g.setColour (ink.withAlpha (0.75f)); g.setFont (label (11.0f)); g.drawText (Rig::midiName (shownCc), dial.getBounds().withTop (dial.getBottom() - 13), Justification::centred); }
+    g.setColour (colours::dim); g.setFont (caps (11.0f)); g.drawFittedText (upper (u8 (info.name)), Rectangle<int> (1, dial.getY() - 20, getWidth() - 2, 16), Justification::centred, 1, 0.66f);
+    if (shownCc >= 0) { g.setColour (colours::accent); g.setFont (text (11.0f, true)); g.drawText (Rig::midiName (shownCc), dial.getBounds().withTop (dial.getBottom() - 13), Justification::centred); }
 }
 void ParamKnob::poll()
 {
@@ -39,7 +44,7 @@ void ParamKnob::poll()
     if (bind.ruled)
         if (const auto rule = bind.ruled(); rule != shownRule)
         {
-            shownRule = rule; const bool free = rule.isEmpty(); dial.setEnabled (free); dial.setAlpha (free ? 1.0f : 0.45f); value.setEditable (false, free, false);
+            shownRule = rule; const bool free = rule.isEmpty(); dial.setEnabled (free); value.setEditable (false, free, false); value.setColour (Label::textColourId, free ? colours::ivory : colours::dim);
             value.setText (free ? formatValue (info, bind.get()) : rule, dontSendNotification);
         }
     if (dial.isMouseButtonDown() || value.isBeingEdited() || shownRule.isNotEmpty()) return;
@@ -47,37 +52,26 @@ void ParamKnob::poll()
     dial.setValue (v, dontSendNotification); value.setText (formatValue (info, v), dontSendNotification);
 }
 
-ChoiceRow::ChoiceRow (const ParamInfo& p, Binding b, Colour c) : info (p), bind (std::move (b)), ink (c)
+void Field::paint (Graphics& g) { g.setColour (colours::dim); g.setFont (caps (11.0f)); g.drawFittedText (upper (name), getLocalBounds().removeFromTop (15), Justification::centred, 1, 0.66f); }
+
+Stepper::Stepper (const ParamInfo& p, Binding b) : Field (u8 (p.name), std::move (b)), info (p)
 {
-    setTitle (u8 (p.name));
-    for (size_t i = 0; i < p.choices.size(); ++i)
+    less.size = more.size = 13; value.size = 13.5f; value.setTitle (u8 (p.name)); for (auto* c : { &less, &value, &more }) addAndMakeVisible (c);
+    less.onClick = [this] { move (-1); }; more.onClick = [this] { move (1); };
+    value.onClick = [this]
     {
-        auto* n = buttons.add (new BarButton (u8 (p.choices[i]))); n->size = 13.5f; n->setTooltip (u8 (p.name) + ": " + u8 (p.choices[i]));
-        n->onClick = [this, i] { bind.set ((float) i); poll(); }; addAndMakeVisible (n);
-    }
+        PopupMenu m; for (int i = 0; i < (int) info.choices.size(); ++i) m.addItem (u8 (info.choices[(size_t) i]), true, i == shown, [safe = SafePointer<Stepper> (this), i] { if (safe) { safe->bind.set ((float) i); safe->poll(); } });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (value));
+    };
     poll();
 }
-int ChoiceRow::naturalWidth() const { int w = 0; for (auto* b : buttons) w += std::max (40, GlyphArrangement::getStringWidthInt (text (13.5f, true), b->getButtonText()) + 22) + 3; return w; }
-void ChoiceRow::resized()
-{
-    auto r = getLocalBounds().withTrimmedTop (19); const float scale = std::min (1.0f, (float) r.getWidth() / (float) naturalWidth());
-    for (auto* b : buttons) { b->setBounds (r.removeFromLeft ((int) (scale * (float) std::max (40, GlyphArrangement::getStringWidthInt (text (13.5f, true), b->getButtonText()) + 22)))); r.removeFromLeft (3); }
-}
-void ChoiceRow::paint (Graphics& g) { g.setColour (ink); g.setFont (label (14.0f, true)); g.drawText (u8 (info.name), getLocalBounds().removeFromTop (18), Justification::centredLeft); }
-void ChoiceRow::poll() { const int v = roundToInt (bind.get()); if (v == shown) return; shown = v; for (int i = 0; i < buttons.size(); ++i) buttons[i]->setToggleState (i == v, dontSendNotification); }
+void Stepper::move (int d) { const int n = (int) info.choices.size(); bind.set ((float) ((roundToInt (bind.get()) + d + n) % n)); poll(); }
+void Stepper::resized() { auto r = body(); less.setBounds (r.removeFromLeft (26)); more.setBounds (r.removeFromRight (26)); value.setBounds (r.reduced (3, 0)); }
+void Stepper::poll() { const int v = std::clamp (roundToInt (bind.get()), 0, (int) info.choices.size() - 1); if (v == shown) return; shown = v; value.setButtonText (u8 (info.choices[(size_t) v])); }
 
-Switch::Switch (const String& name, Binding b, Colour c) : Button (name), bind (std::move (b)), ink (c)
-{ setTitle (name); setClickingTogglesState (true); setToggleState (bind.get() > 0.5f, dontSendNotification); onClick = [this] { bind.set (getToggleState() ? 1.0f : 0.0f); }; }
-int Switch::naturalWidth() const { return 44 + GlyphArrangement::getStringWidthInt (label (14.0f, true), getName()) + 8; }
-void Switch::paintButton (Graphics& g, bool over, bool)
-{
-    const bool on = getToggleState(); auto r = getLocalBounds().toFloat(); const auto track = r.removeFromLeft (36).withSizeKeepingCentre (34, 18);
-    g.setColour (on ? colours::lamp : Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (track, 9);
-    g.setColour (on ? colours::deck : colours::ivory.withAlpha (over ? 1.0f : 0.8f)); g.fillEllipse (Rectangle<float> (13, 13).withCentre ({ on ? track.getRight() - 9 : track.getX() + 9, track.getCentreY() }));
-    if (hasKeyboardFocus (true)) { g.setColour (colours::ivory); g.drawRoundedRectangle (track.expanded (2), 11, 1.2f); }
-    g.setColour (ink); g.setFont (label (14.0f, true)); g.drawFittedText (getName(), r.withTrimmedLeft (8).toNearestInt(), Justification::centredLeft, 1, 0.8f);
-}
-void Switch::poll() { const bool v = bind.get() > 0.5f; if (v != getToggleState()) setToggleState (v, dontSendNotification); }
+Switch::Switch (const String& n, Binding b, Colour tint) : Field (n, std::move (b))
+{ button.lit = tint; button.size = 13.5f; button.setTitle (n); addAndMakeVisible (button); button.onClick = [this] { bind.set (button.getToggleState() ? 0.0f : 1.0f); poll(); }; poll(); }
+void Switch::poll() { const bool v = bind.get() > 0.5f; if (v == button.getToggleState() && button.getButtonText().isNotEmpty()) return; button.setToggleState (v, dontSendNotification); button.setButtonText (v ? u8 ("Sí") : String ("No")); }
 
 void Meter::set (float peak, bool clip)
 {
@@ -92,9 +86,9 @@ void Meter::paint (Graphics& g)
     auto r = getLocalBounds().toFloat(); const int n = std::max (8, (int) ((horizontal ? r.getWidth() : r.getHeight()) / 5)); const float s = (horizontal ? r.getWidth() : r.getHeight()) / (float) n;
     for (int i = 0; i < n; ++i)
     {
-        const float t = ((float) i + 0.5f) / (float) n; const auto c = t > 0.95f ? colours::danger : t > 0.8f ? colours::lamp : colours::good;
+        const float t = ((float) i + 0.5f) / (float) n; const auto c = t > 0.95f ? colours::danger : t > 0.8f ? colours::warn : colours::good;
         const bool lit = t <= level || std::abs (t - held) < 0.5f / (float) n || (i == n - 1 && clipped > 0);
-        g.setColour (lit ? c : c.withAlpha (0.13f));
+        g.setColour (lit ? c : (t > 0.8f ? c.withAlpha (0.12f) : Colours::white.withAlpha (0.07f)));
         g.fillRect (horizontal ? Rectangle<float> (r.getX() + s * (float) i, r.getY(), s - 1.5f, r.getHeight()) : Rectangle<float> (r.getX(), r.getBottom() - s * (float) (i + 1), r.getWidth(), s - 1.5f));
     }
 }

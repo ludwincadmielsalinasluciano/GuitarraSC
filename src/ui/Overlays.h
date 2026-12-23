@@ -1,5 +1,5 @@
 #pragma once
-#include "ChainView.h"
+#include "Board.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
 namespace gsc
@@ -7,7 +7,7 @@ namespace gsc
 struct Note { juce::String name; int octave = 0; float cents = 0; bool valid = false; };
 Note nearestNote (float hz, float reference);
 
-// Lectura suavizada del afinador, compartida por el panel y el escenario.
+// Lectura suavizada del afinador, compartida por su pantalla y la vista En vivo.
 class TunerFeed
 {
 public:
@@ -27,34 +27,20 @@ public:
     void poll(); void paint (juce::Graphics&) override; void resized() override;
     std::function<void()> onClose;
 private:
-    Rig& rig; TunerFeed& feed; Note note; float smooth = 0; BarButton down { juce::String::fromUTF8 ("−") }, up { "+" }, close { "Cerrar" }; Switch mute;
+    Rig& rig; TunerFeed& feed; Note note; float smooth = 0; BarButton down { juce::String::fromUTF8 ("−"), "Bajar la referencia" }, up { "+", "Subir la referencia" }, close { "Cerrar" }, mute { "Silenciar al afinar" };
 };
 
-// Una escena en la barra: letra y nombre. Clic derecho para nombrarla, copiarla o vaciarla.
-class SceneButton final : public juce::Button
-{
-public:
-    SceneButton (Rig&, int);
-    void paintButton (juce::Graphics&, bool, bool) override;
-    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); } else Button::mouseDown (e); }
-    void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) Button::mouseUp (e); }
-    void refresh();
-    std::function<void()> onMenu;
-private:
-    Rig& rig; int index;
-};
-
-// Vista grande para tocar: preset y pedalera de ocho pulsadores con tres modos.
+// Vista grande para tocar: lo que suena, lo que sigue y la pedalera a toda la pantalla.
 class StageView final : public juce::Component
 {
 public:
     StageView (Rig&, TunerFeed&);
     void refresh(); void poll(); void paint (juce::Graphics&) override; void resized() override; void mouseDown (const juce::MouseEvent&) override;
-    std::function<void()> onClose;
+    std::function<void()> onClose; Board board;
 private:
-    void paintPad (juce::Graphics&, int);
-    Rig& rig; TunerFeed& feed; Note note; std::array<juce::Rectangle<float>, kFeet> pads; std::vector<std::pair<std::uint32_t, juce::Rectangle<float>>> stomps; std::vector<float> seen;
-    BarButton previous { juce::String::fromUTF8 ("‹") }, next { juce::String::fromUTF8 ("›") }, exit { "Salir del escenario" }, tap { "Tempo" }; std::array<std::unique_ptr<BarButton>, 3> modes; Meter in, outL, outR;
+    juce::String following() const;
+    Rig& rig; TunerFeed& feed; Note note; std::vector<std::pair<std::uint32_t, juce::Rectangle<float>>> chips; std::vector<float> seen; juce::Rectangle<int> small, large, needle;
+    BarButton previous { {}, "Preset anterior", Icon::left }, next { {}, "Preset siguiente", Icon::right }, exit { "Salir", "Volver a la pantalla principal. Tecla Esc", Icon::close }, silent { "Salida en silencio", "Pulsa para volver a sonar" }; ModeSwitch modes; Meter in, outL, outR;
 };
 
 // Interfaz de audio, MIDI y acciones de pedal. Solo en la aplicación independiente.
@@ -65,6 +51,6 @@ public:
     void poll(); void paint (juce::Graphics&) override; void resized() override;
     std::function<void()> onClose;
 private:
-    Rig& rig; juce::AudioDeviceManager& devices; juce::AudioDeviceSelectorComponent selector; juce::Viewport view; BarButton close { "Listo" }; juce::OwnedArray<BarButton> actions; juce::String status; int learning = -1;
+    Rig& rig; juce::AudioDeviceManager& devices; juce::AudioDeviceSelectorComponent selector; juce::Viewport view; BarButton close { "Listo" }; juce::OwnedArray<BarButton> actions; juce::String status; int learning = -1; juce::Rectangle<int> box, midi;
 };
 } // namespace gsc

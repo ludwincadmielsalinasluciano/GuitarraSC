@@ -6,58 +6,84 @@ namespace gsc
 {
 namespace colours
 {
-const juce::Colour stage   { 0xff17191d },   // fondo general, grafito frío
-                   deck    { 0xff0e1013 },   // tablero de la pedalera
-                   rail    { 0xff24282e },
-                   panel   { 0xff1f2227 },
-                   raised  { 0xff2b2f36 },
-                   line    { 0xff363b43 },
-                   ivory   { 0xffefe9db },   // texto y serigrafía
-                   dim     { 0xffa19d92 },
-                   faint   { 0xff6d6b66 },
-                   lamp    { 0xffffb03a },   // piloto ámbar: lo seleccionado o activo
-                   good    { 0xff63c98a },
-                   danger  { 0xffef5b4c };
+const juce::Colour stage   { 0xff08080c },   // fondo general, casi negro
+                   deck    { 0xff050508 },   // zona de la cadena
+                   panel   { 0xff0f0f15 },   // tarjetas
+                   raised  { 0xff191922 },
+                   line    { 0xff282833 },
+                   ivory   { 0xffeeeef4 },   // texto
+                   dim     { 0xff9c9cac },
+                   faint   { 0xff626272 },
+                   accent  { 0xffada0f5 },   // violeta: lo elegido
+                   chosen  { 0xff2b2646 },   // relleno de lo elegido
+                   good    { 0xff86dca0 },
+                   warn    { 0xfff0b35a },
+                   danger  { 0xffef6a6a },
+                   // Solo para los aparatos dibujados.
+                   silk    { 0xffefe9db },   // serigrafía
+                   lamp    { 0xffffb03a };   // piloto ámbar
 }
 
-juce::Font label (float height, bool bold = false);    // serigrafía de equipo
-juce::Font text (float height, bool bold = false);     // textos de lectura
+juce::Font label (float height, bool bold = false);    // serigrafía de equipo, solo en los aparatos
+juce::Font text (float height, bool bold = false);     // toda la interfaz
+juce::Font caps (float height);                        // rótulos en mayúsculas, con aire entre letras
+bool showsFocus (const juce::Component&);              // el aro de foco solo se ve al moverse con Tab, no al hacer clic
+void setKeyboardNavigation (bool);
+juce::String upper (const juce::String&);              // mayúsculas también para á, é, í, ó, ú, ü y ñ
 juce::Colour enamel (const BlockType&);                // color de carcasa de cada bloque
+juce::Colour glow (const BlockType&);                  // el mismo color, vivo, para usarlo sobre negro
+juce::Colour sceneColour (int);
+juce::Colour modeColour (FootMode);
+const char* modeName (FootMode);
+juce::String presetCode (int index);                   // 1A a 1H, 2A…: banco y pulsador
 juce::String formatValue (const ParamInfo&, float);
 double parseValue (const ParamInfo&, const juce::String&);
+float proportion (const ParamInfo&, float value);      // posición de la perilla, de 0 a 1
 void fitText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Justification, int lines = 1);
+void card (juce::Graphics&, juce::Rectangle<float>, juce::Colour fill = colours::panel, juce::Colour border = colours::line, float radius = 10);
+void halo (juce::Graphics&, juce::Rectangle<float>, float radius, juce::Colour, float reach = 9);
+void dashed (juce::Graphics&, juce::Rectangle<float>, float radius, juce::Colour);
 
 class Look final : public juce::LookAndFeel_V4
 {
 public:
     Look();
-    void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool) override;
     juce::Font getTextButtonFont (juce::TextButton&, int) override { return text (14.0f, true); }
     juce::Font getComboBoxFont (juce::ComboBox&) override { return text (14.0f); }
-    juce::Font getLabelFont (juce::Label& l) override { return l.getFont(); }
+    juce::Font getLabelFont (juce::Label& l) override { return l.getFont().getTypefaceName() == juce::Font::getDefaultSansSerifFontName() ? text (14.0f) : l.getFont(); }
     juce::Font getPopupMenuFont() override { return text (15.0f); }
+    void drawPopupMenuSectionHeader (juce::Graphics&, const juce::Rectangle<int>&, const juce::String&) override;
+    juce::Font getAlertWindowTitleFont() override { return text (19.0f, true); }
+    juce::Font getAlertWindowMessageFont() override { return text (15.0f); }
+    juce::Font getAlertWindowFont() override { return text (15.0f); }
+    juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
     void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
     void drawPopupMenuBackground (juce::Graphics&, int, int) override;
-    void drawTextEditorOutline (juce::Graphics&, int, int, juce::TextEditor&) override;
     void fillTextEditorBackground (juce::Graphics&, int, int, juce::TextEditor&) override;
+    void drawTextEditorOutline (juce::Graphics&, int, int, juce::TextEditor&) override;
     void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int, int, int, int, bool, int, int, bool, bool) override;
     int getDefaultScrollbarWidth() override { return 10; }
-    juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
 };
 
-// Perilla dibujada: `t` de 0 a 1. Se usa igual en miniatura y en grande.
-void drawKnob (juce::Graphics&, juce::Rectangle<float>, float t, juce::Colour cap, juce::Colour mark, float origin, juce::Colour arc, bool enabled = true);
+// Perilla con volumen, para los aparatos. `t` va de 0 a 1.
+void drawKnob (juce::Graphics&, juce::Rectangle<float>, float t, juce::Colour cap, juce::Colour mark);
+// Perilla plana de los paneles: arco de color desde `origin`, que marca el cero de los valores con signo.
+void drawDial (juce::Graphics&, juce::Rectangle<float>, float t, float origin, juce::Colour arc, bool enabled = true);
 
-// Botón de texto con estado encendido (piloto ámbar) para barras.
-class BarButton : public juce::Button
+enum class Icon { none, library, save, tuner, record, audio, live, chevronDown, chevronUp, left, right, more, close, copy, remove, power };
+juce::Path iconPath (Icon, juce::Rectangle<float>);
+
+// Botón de texto, de icono o de los dos. Activado se rellena de violeta oscuro con el borde claro.
+class BarButton final : public juce::Button
 {
 public:
-    explicit BarButton (const juce::String& textToShow, const juce::String& help = {}) : Button (textToShow) { setTooltip (help); setTitle (textToShow); }
-    juce::Colour lit { colours::lamp };
-    bool quiet = false;                     // sin fondo mientras no se use
+    explicit BarButton (const juce::String& t, const juce::String& tip = {}, Icon i = Icon::none) : Button (tip.isNotEmpty() ? tip : t), icon (i) { setButtonText (t); setTooltip (tip); setTitle (tip.isNotEmpty() ? tip : t); }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+    bool quiet = false, outlined = false;        // sin caja; con el borde de color aunque no esté activado
+    juce::Colour lit = colours::accent;
     float size = 14.0f;
-    void paintButton (juce::Graphics&, bool, bool) override;
+    Icon icon;
 };
 } // namespace gsc

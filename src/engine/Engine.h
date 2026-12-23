@@ -40,7 +40,7 @@ public:
     Tuner tuner;
 
     // Ajustes globales; no forman parte del preset.
-    std::atomic<bool>  inputEnabled { true }, tunerMute { false }, gateOn { true }, limiterOn { true };
+    std::atomic<bool>  inputEnabled { true }, tunerMute { false }, outputMute { false }, gateOn { true }, limiterOn { true };
     std::atomic<int>   inputChannel { (int) InputChannel::first };
     std::atomic<float> inputGainDb { 0 }, interfaceDbu { 12 }, outputGainDb { 0 }, gateThresholdDb { -62 }, gateReleaseMs { 90 };
 

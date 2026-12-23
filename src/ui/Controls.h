@@ -16,49 +16,64 @@ struct Binding
 class ParamKnob final : public juce::Component
 {
 public:
-    ParamKnob (const ParamInfo&, Binding, juce::Colour ink, juce::Colour cap);
+    ParamKnob (const ParamInfo&, Binding, juce::Colour tint);
     void resized() override;
     void paint (juce::Graphics&) override;
     void poll();
+    static constexpr int extra = 44;                    // alto que ocupan el nombre y el valor
+    int dialSize = 80;
 private:
     struct Dial final : juce::Slider
     {
         using Slider::Slider;
-        std::function<void()> onMenu;
+        std::function<void()> onMenu; juce::Colour tint;
+        void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); } else Slider::mouseDown (e); }
         void mouseDrag (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) Slider::mouseDrag (e); }
         void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) Slider::mouseUp (e); }
     };
-    ParamInfo info; Binding bind; juce::Colour ink;
+    ParamInfo info; Binding bind;
     Dial dial; juce::Label value;
     int shownCc = -1; juce::String shownRule;
 };
 
-class ChoiceRow final : public juce::Component
+// Un campo de panel: nombre arriba y control debajo.
+class Field : public juce::Component
 {
 public:
-    ChoiceRow (const ParamInfo&, Binding, juce::Colour ink);
-    void resized() override;
+    Field (const juce::String& n, Binding b) : bind (std::move (b)), name (n) { setTitle (n); }
     void paint (juce::Graphics&) override;
-    void poll();
-    int naturalWidth() const;
-private:
-    ParamInfo info; Binding bind; juce::Colour ink; int shown = -1;
-    juce::OwnedArray<BarButton> buttons;
+    virtual void poll() = 0;
+    static constexpr int height = 50;
+protected:
+    juce::Rectangle<int> body() const { return getLocalBounds().withTrimmedTop (18).withHeight (30); }
+    Binding bind; juce::String name;
 };
 
-class Switch final : public juce::Button
+// Elección entre varias: flechas a los lados y, al pulsar el valor, la lista entera.
+class Stepper final : public Field
 {
 public:
-    Switch (const juce::String& name, Binding, juce::Colour ink);
-    void paintButton (juce::Graphics&, bool, bool) override;
-    void poll();
-    int naturalWidth() const;
+    Stepper (const ParamInfo&, Binding);
+    void resized() override;
+    void poll() override;
 private:
-    Binding bind; juce::Colour ink;
+    void move (int);
+    ParamInfo info; int shown = -1;
+    BarButton less { {}, "Anterior", Icon::left }, more { {}, "Siguiente", Icon::right }, value { "" };
 };
 
-// Vúmetro vertical de segmentos con retención de pico.
+class Switch final : public Field
+{
+public:
+    Switch (const juce::String& name, Binding, juce::Colour tint);
+    void resized() override { button.setBounds (body()); }
+    void poll() override;
+private:
+    BarButton button { "" };
+};
+
+// Vúmetro de segmentos con retención de pico.
 class Meter final : public juce::Component
 {
 public:

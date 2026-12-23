@@ -10,9 +10,9 @@ Procesador de guitarra y bajo para Windows. Carga capturas NAM y respuestas de c
 | Neural Amp Modeler | Código de NeuralAmpModelerCore 0.6.2 | Motor oficial para archivos `.nam` A1 y A2, con normalización de volumen y calibración de entrada. |
 | TONE3000 | Guía del plugin | Cadena de mosaicos, puerta de ruido con expansor antes del primer bloque y arrastrar archivos o carpetas. |
 | ToneGrid | Página oficial y reseñas | Pedalera en una sola vista, capturas NAM como pedal, ambiente con cola al cambiar de preset y MIDI Learn. |
-| [Infinite](https://infiniteengine.pro/) | Página oficial, lista de efectos y vídeo de presentación | Ocho escenas con nombre, pedalera con tres modos, caminos en paralelo, igualación de tono con una grabación, acorde sostenido, altavoz giratorio y trémolo al tempo. Hoy es para Mac, iPhone y iPad y anuncia Windows para más adelante; GuitarraSC ya funciona en Windows. |
+| [Infinite](https://infiniteengine.pro/) | Página oficial, lista de efectos y vídeo de presentación | Ocho escenas con nombre, pedalera con tres modos, caminos en paralelo, igualación de tono con una grabación, acorde sostenido, altavoz giratorio y trémolo al tempo. Desde la 0.3, también la distribución de la ventana: cadena arriba, pedalera abajo, niveles a los lados y controles en tarjetas. Hoy es para Mac, iPhone y iPad y anuncia Windows para más adelante; GuitarraSC ya funciona en Windows. |
 
-No se copian marcas, gráficos, presets ni capturas de esas aplicaciones.
+No se copian marcas, gráficos, presets ni capturas de esas aplicaciones. Los pedales, amplis y cabinas son dibujos propios.
 
 ## Decisiones
 
@@ -64,6 +64,14 @@ Falta comprobar con una guitarra real: el tono de los presets de fábrica se niv
 - Dos caminos en paralelo con cruce de bandas, panorama, retardo y fase.
 - Igualador, Sostener, Altavoz giratorio, Trémolo al tempo y respuesta del pedal de volumen.
 - El parámetro Escena del VST3 pasó de 4 a 8 valores: en un proyecto de DAW hecho con la 0.1 hay que revisar su automatización.
+
+### Interfaz nueva (versión 0.3.0)
+
+- La cadena y la pedalera se ven a la vez. El panel del aparato elegido ocupa el sitio de la pedalera.
+- La biblioteca pasa a ser un cajón, y la entrada y la salida tienen su nivel siempre a la vista. La salida se puede silenciar.
+- Las escenas van del 1 al 8 en vez de la A a la H, igual que los pulsadores. Los presets llevan código de banco y pulsador. Los archivos no cambian.
+- El afinador ocupa toda la ventana y la vista Escenario se llama En vivo.
+- Pedales, amplis y cabinas conservan su dibujo.
 
 ### Fase 3. Con guitarra e interfaz reales
 
