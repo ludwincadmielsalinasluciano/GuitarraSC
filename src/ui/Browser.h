@@ -14,11 +14,14 @@ public:
     std::function<void (FileKind, const juce::File&)> onFile;
     std::function<void (const juce::String& type)> onType;
     std::function<void()> onClose;
+    void mouseMove (const juce::MouseEvent& e) override { const auto p = e.getEventRelativeTo (&list).getPosition(); hover (list.contains (p) ? list.getRowContainingPosition (p.x, p.y) : -1); }
+    void mouseExit (const juce::MouseEvent&) override { hover (-1); }
     void openTab (int t) { setTab (t); }                // 0 presets, 1 NAM, 2 IR, 3 bloques
 private:
     enum Tab { tabPresets, tabNam, tabIr, tabBlocks };
-    struct Row { juce::String text, detail, drag; int index = -1; bool header = false; const BlockType* type = nullptr; juce::File file; std::vector<juce::Colour> blocks; };
+    struct Row { juce::String text, detail, drag; int index = -1; bool header = false; const BlockType* type = nullptr; juce::File file; std::vector<std::pair<juce::Colour, bool>> blocks; };
     void setTab (int);
+    void hover (int row) { if (row == hovered) return; const int old = std::exchange (hovered, row); list.repaintRow (old); list.repaintRow (row); }
     void import();
     int getNumRows() override { return (int) rows.size(); }
     void paintListBoxItem (int, juce::Graphics&, int, int, bool) override;
@@ -28,11 +31,10 @@ private:
     juce::String getTooltipForRow (int) override;
     juce::String getNameForRow (int r) override { return juce::isPositiveAndBelow (r, (int) rows.size()) ? rows[(size_t) r].text : juce::String(); }
     void activate (int);
-    const std::vector<juce::Colour>& blocksOf (const PresetEntry&);
     const juce::Image& picture (const BlockType&);
     Rig& rig; int tab = tabPresets; std::vector<Row> rows;
     juce::OwnedArray<BarButton> tabs; juce::TextEditor search; juce::ListBox list; BarButton first { "" }, second { "" }, close { {}, "Cerrar la biblioteca", Icon::close };
-    std::map<juce::String, std::vector<juce::Colour>> known; std::map<const BlockType*, juce::Image> pictures;
+    std::map<const BlockType*, juce::Image> pictures; int hovered = -1;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 } // namespace gsc

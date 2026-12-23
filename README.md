@@ -28,6 +28,20 @@ Procesador de guitarra y bajo para Windows. Carga capturas de [Neural Amp Modele
 
 ![Biblioteca abierta](docs/biblioteca.png)
 
+### Qué dicen las luces
+
+| Luz | Qué indica |
+|---|---|
+| Color de la sala | La escena activa. El segundo color es el del aparato que estás editando o el del modo de la pedalera |
+| Resplandor de un aparato | Está encendido y crece con la señal. Los apagados quedan en penumbra |
+| Cable | Hasta dónde llega el sonido y con cuánta fuerza. Toma el color del último aparato que lo cambió |
+| Foco y borde blancos | El aparato que tienes abierto |
+| Cuadros de color en los pulsadores y en la biblioteca | Los bloques de esa escena o de ese preset. Los apagados se ven grises |
+| Rojo en la entrada o la salida | La señal satura, o la entrada está apagada. Ámbar en la salida: está en silencio |
+| Afinador en verde | La cuerda está afinada |
+
+El punto junto al tempo parpadea al ritmo. Para dejar quietos ese punto y los destellos del cable, apaga **Luces en movimiento** en **Audio y MIDI**.
+
 ## Primer uso
 
 1. Conecta la guitarra a tu interfaz y ponte audífonos.

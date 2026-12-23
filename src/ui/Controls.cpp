@@ -83,13 +83,19 @@ void Meter::set (float peak, bool clip)
 }
 void Meter::paint (Graphics& g)
 {
-    auto r = getLocalBounds().toFloat(); const int n = std::max (8, (int) ((horizontal ? r.getWidth() : r.getHeight()) / 5)); const float s = (horizontal ? r.getWidth() : r.getHeight()) / (float) n;
-    for (int i = 0; i < n; ++i)
-    {
-        const float t = ((float) i + 0.5f) / (float) n; const auto c = t > 0.95f ? colours::danger : t > 0.8f ? colours::warn : colours::good;
-        const bool lit = t <= level || std::abs (t - held) < 0.5f / (float) n || (i == n - 1 && clipped > 0);
-        g.setColour (lit ? c : (t > 0.8f ? c.withAlpha (0.12f) : Colours::white.withAlpha (0.07f)));
-        g.fillRect (horizontal ? Rectangle<float> (r.getX() + s * (float) i, r.getY(), s - 1.5f, r.getHeight()) : Rectangle<float> (r.getX(), r.getBottom() - s * (float) (i + 1), r.getWidth(), s - 1.5f));
-    }
+    const auto r = getLocalBounds().toFloat(); const float radius = std::min (3.0f, std::min (r.getWidth(), r.getHeight()) * 0.5f); g.setColour (Colours::white.withAlpha (0.08f)); g.fillRoundedRectangle (r, radius);
+    ColourGradient scale (colours::good.darker (0.35f), horizontal ? r.getTopLeft() : r.getBottomLeft(), colours::danger, horizontal ? r.getTopRight() : r.getTopLeft(), false); scale.addColour (0.45, colours::good); scale.addColour (0.76, colours::good.interpolatedWith (colours::warn, 0.4f)); scale.addColour (0.84, colours::warn); scale.addColour (0.95, colours::danger);
+    const auto part = [&] (float from, float to) { return horizontal ? Rectangle<float>::leftTopRightBottom (r.getX() + r.getWidth() * from, r.getY(), r.getX() + r.getWidth() * to, r.getBottom()) : Rectangle<float>::leftTopRightBottom (r.getX(), r.getBottom() - r.getHeight() * to, r.getRight(), r.getBottom() - r.getHeight() * from); };
+    if (level > 0.01f) { g.setGradientFill (scale); g.fillRoundedRectangle (part (0, level), radius); }
+    if (held > 0.02f) { const float w = 2.0f / std::max (1.0f, horizontal ? r.getWidth() : r.getHeight()), at = std::min (held, 1 - w); g.setColour (scale.getColourAtPosition (at).brighter (0.5f)); g.fillRect (part (at, at + w)); }
+    if (clipped > 0) { g.setColour (colours::danger.brighter (0.3f)); g.fillRoundedRectangle (part (0.955f, 1), radius); }
+}
+
+const std::vector<std::pair<Colour, bool>>& presetLights (const PresetEntry& e)
+{
+    static std::map<String, std::vector<std::pair<Colour, bool>>> known; const auto key = e.isFactory() ? "*" + e.name : e.file.getFullPathName() + String (e.file.getLastModificationTime().toMilliseconds()); if (const auto it = known.find (key); it != known.end()) return it->second;
+    auto& out = known[key]; const auto json = JSON::parse (e.isFactory() ? e.factoryJson : e.file.getSize() < 4000000 ? e.file.loadFileAsString() : String());
+    if (const auto* blocks = json["bloques"].getArray()) for (auto& b : *blocks) if (const auto* t = findBlockType (b["tipo"].toString().toStdString()); t != nullptr && t->role == Role::normal && out.size() < kMaxBlocks) out.push_back ({ glow (*t), true });
+    return out;
 }
 } // namespace gsc

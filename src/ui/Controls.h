@@ -73,14 +73,18 @@ private:
     BarButton button { "" };
 };
 
-// Vúmetro de segmentos con retención de pico.
+// Vúmetro: una columna de luz que pasa de verde a ámbar y a rojo, con retención de pico.
 class Meter final : public juce::Component
 {
 public:
     void set (float peak, bool clip = false);
     void paint (juce::Graphics&) override;
+    bool isClipping() const noexcept { return clipped > 0; }
+    float shown() const noexcept { return level; }
     bool horizontal = false;
 private:
     float level = 0, held = 0; int hold = 0, clipped = 0;
 };
+// Los colores de los bloques de un preset, para reconocerlo sin abrirlo.
+const std::vector<std::pair<juce::Colour, bool>>& presetLights (const PresetEntry&);
 } // namespace gsc

@@ -1,4 +1,5 @@
 #pragma once
+#include "Light.h"
 #include "engine/Rig.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -6,16 +7,16 @@ namespace gsc
 {
 namespace colours
 {
-const juce::Colour stage   { 0xff08080c },   // fondo general, casi negro
-                   deck    { 0xff050508 },   // zona de la cadena
-                   panel   { 0xff0f0f15 },   // tarjetas
-                   raised  { 0xff191922 },
-                   line    { 0xff282833 },
-                   ivory   { 0xffeeeef4 },   // texto
-                   dim     { 0xff9c9cac },
-                   faint   { 0xff626272 },
-                   accent  { 0xffada0f5 },   // violeta: lo elegido
-                   chosen  { 0xff2b2646 },   // relleno de lo elegido
+const juce::Colour stage   { 0xff0e121b },   // la sala, arriba
+                   deck    { 0xff06080d },   // la sala, abajo, y los huecos oscuros
+                   panel   { 0xff141925 },   // menús y diálogos, que no tienen luz detrás
+                   raised  { 0xff1f2535 },
+                   line    { 0xff30374a },
+                   ivory   { 0xfff3f5fb },   // texto
+                   dim     { 0xffb0b7c8 },
+                   faint   { 0xff7c8499 },
+                   accent  { 0xffb4caff },   // luz fría: lo activado y lo elegido. El color queda para escenas y bloques
+                   chosen  { 0xff2b3550 },   // relleno de lo elegido
                    good    { 0xff86dca0 },
                    warn    { 0xfff0b35a },
                    danger  { 0xffef6a6a },
@@ -26,6 +27,7 @@ const juce::Colour stage   { 0xff08080c },   // fondo general, casi negro
 
 juce::Font label (float height, bool bold = false);    // serigrafía de equipo, solo en los aparatos
 juce::Font text (float height, bool bold = false);     // toda la interfaz
+juce::Font title (float height);                       // nombres en grande
 juce::Font caps (float height);                        // rótulos en mayúsculas, con aire entre letras
 bool showsFocus (const juce::Component&);              // el aro de foco solo se ve al moverse con Tab, no al hacer clic
 void setKeyboardNavigation (bool);
@@ -61,6 +63,10 @@ public:
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
     void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
     void drawPopupMenuBackground (juce::Graphics&, int, int) override;
+    void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>&, bool, bool, bool, bool, bool, const juce::String&, const juce::String&, const juce::Drawable*, const juce::Colour*) override;
+    int getPopupMenuBorderSize() override { return 6; }
+    int getMenuWindowFlags() override { return 0; }        // la sombra de Windows es cuadrada y el menú, redondeado
+    void drawAlertBox (juce::Graphics&, juce::AlertWindow&, const juce::Rectangle<int>&, juce::TextLayout&) override;
     void fillTextEditorBackground (juce::Graphics&, int, int, juce::TextEditor&) override;
     void drawTextEditorOutline (juce::Graphics&, int, int, juce::TextEditor&) override;
     void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int, int, int, int, bool, int, int, bool, bool) override;
@@ -75,7 +81,7 @@ void drawDial (juce::Graphics&, juce::Rectangle<float>, float t, float origin, j
 enum class Icon { none, library, save, tuner, record, audio, live, chevronDown, chevronUp, left, right, more, close, copy, remove, power };
 juce::Path iconPath (Icon, juce::Rectangle<float>);
 
-// Botón de texto, de icono o de los dos. Activado se rellena de violeta oscuro con el borde claro.
+// Botón de cristal, con texto, icono o los dos. Activado se enciende por dentro con su color.
 class BarButton final : public juce::Button
 {
 public:
@@ -84,6 +90,7 @@ public:
     bool quiet = false, outlined = false;        // sin caja; con el borde de color aunque no esté activado
     juce::Colour lit = colours::accent;
     float size = 14.0f;
+    float led = -1.0f;                           // piloto a la izquierda del texto, de 0 a 1; negativo = sin piloto
     Icon icon;
 };
 } // namespace gsc

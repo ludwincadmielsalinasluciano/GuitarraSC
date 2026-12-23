@@ -6,8 +6,27 @@
 
 using namespace juce;
 
+#if JUCE_WINDOWS
+extern "C" __declspec (dllimport) HRESULT __stdcall DwmSetWindowAttribute (HWND, DWORD, LPCVOID, DWORD);
+#endif
+
 namespace
 {
+// La barra de título de Windows, del mismo color que la sala. En Windows 10 solo se oscurece.
+void tintTitleBar (Component& window)
+{
+   #if JUCE_WINDOWS
+    if (auto* peer = window.getPeer())
+    {
+        const auto handle = (HWND) peer->getNativeHandle(); const auto colour = [] (Colour c) { return (COLORREF) (c.getRed() | (c.getGreen() << 8) | (c.getBlue() << 16)); };
+        const BOOL dark = TRUE; const COLORREF bar = colour (gsc::colours::stage), ink = colour (gsc::colours::dim); constexpr DWORD darkMode = 20, captionColour = 35, textColour = 36;
+        DwmSetWindowAttribute (handle, darkMode, &dark, sizeof dark); DwmSetWindowAttribute (handle, captionColour, &bar, sizeof bar); DwmSetWindowAttribute (handle, textColour, &ink, sizeof ink);
+    }
+   #else
+    ignoreUnused (window);
+   #endif
+}
+
 // Une la interfaz de audio y los puertos MIDI con el motor.
 class AudioHost final : private AudioIODeviceCallback, private MidiInputCallback
 {
@@ -111,7 +130,7 @@ public:
         int first = 0; const auto last = settings->getValue ("ultimo_preset"); for (int i = 0; i < (int) rig->presets().size(); ++i) if (rig->presets()[(size_t) i].name == last) first = i; rig->loadPreset (first);
         window = std::make_unique<Window> (std::make_unique<gsc::MainView> (*rig, &audio->devices));
         if (! window->restoreWindowStateFromString (settings->getValue ("ventana"))) window->centreWithSize (1240, 780);
-        window->setVisible (true); window->getContentComponent()->grabKeyboardFocus();
+        window->setVisible (true); tintTitleBar (*window); window->getContentComponent()->grabKeyboardFocus();
         Timer::callAfterDelay (80, [this] { if (audio != nullptr) openAudio(); });      // abrir la interfaz puede tardar segundos: primero, la ventana
     }
     void openAudio()

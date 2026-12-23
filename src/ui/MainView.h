@@ -45,7 +45,9 @@ private:
     void choose (Selection); bool boardOpen() const noexcept { return boardShown && selection.kind == Selection::Kind::none; }
     bool remembered (const char* key, bool fallback) const { return rig.settings() == nullptr ? fallback : rig.settings()->getBoolValue (key, fallback); }
 
-    Look look; Rig& rig; juce::AudioDeviceManager* devices; TunerFeed feed { rig }; Page current = Page::rig; Selection selection; bool libraryOpen = false, boardShown = true;
+    juce::Colour ambientFill() const;                  // la luz de relleno: lo elegido o, si no hay nada, el modo de la pedalera
+
+    Look look; Backdrop backdrop; juce::Colour key, fill; Rig& rig; juce::AudioDeviceManager* devices; TunerFeed feed { rig }; Page current = Page::rig; Selection selection; bool libraryOpen = false, boardShown = true;
     Browser browser; ChainView chain; BlockPanel panel; Board board; LevelCard inCard, outCard; ModeSwitch modes; TunerPanel tuner; StageView stage; std::unique_ptr<AudioPanel> audio; NameButton name;
     BarButton library { "Biblioteca", "Presets, capturas, IR y bloques. Tecla B", Icon::library }, save { {}, "Guardar. Ctrl+S, o Ctrl+Mayús+S con otro nombre", Icon::save }, tune { {}, "Afinador. Tecla T", Icon::tuner }, record { {}, "Grabar la salida en Documentos/GuitarraSC/Grabaciones", Icon::record }, audioButton { {}, "Audio y MIDI", Icon::audio }, tempo { "120 BPM" },
               previous { {}, "Preset anterior. Re Pág", Icon::left }, next { {}, "Preset siguiente. Av Pág", Icon::right }, live { "En vivo", "Vista grande para tocar. F11", Icon::live }, fold { "Ocultar", {}, Icon::chevronDown }, enable { "Activar entrada" };

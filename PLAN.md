@@ -73,6 +73,13 @@ Falta comprobar con una guitarra real: el tono de los presets de fábrica se niv
 - El afinador ocupa toda la ventana y la vista Escenario se llama En vivo.
 - Pedales, amplis y cabinas conservan su dibujo.
 
+### Luces y transparencias (después de la 0.3.0)
+
+- Cada luz indica algo: la sala toma el color de la escena, el cable brilla con el nivel real de cada tramo y el foco blanco marca lo que se edita. No hay luces de adorno que se muevan solas.
+- Los paneles son de vidrio sobre un fondo común. Los colores vivos quedan reservados a escenas, bloques y modos.
+- El movimiento se controla con un ajuste propio, **Luces en movimiento**, y no con el de animaciones de Windows.
+- El dibujo de cada aparato y el del fondo se guardan hechos. Con señal continua, la ventana pasó del 19 % al 28 % de un núcleo en el equipo de desarrollo.
+
 ### Fase 3. Con guitarra e interfaz reales
 
 - Medir latencia de ida y vuelta por interfaz y ajustar los presets de fábrica de oído.

@@ -18,13 +18,17 @@ public:
     std::function<void (int scene, juce::Rectangle<int> screenArea)> onSceneMenu;
 private:
     static constexpr int modePad = kFeet, tapPad = kFeet + 1;
-    struct Pad { juce::String tag, name, note; juce::Colour colour; bool on = false, used = true; };
+    struct Pad { juce::String tag, name, note; juce::Colour colour; bool on = false, used = true; std::vector<std::pair<juce::Colour, bool>> lights; const Slot* slot = nullptr; };
     Pad describe (int) const;
+    bool isLit (int) const;
+    void paintPad (juce::Graphics&, int);
+    void paintSide (juce::Graphics&, int);
     juce::Rectangle<float> dots (int i) const { return pads[(size_t) i].withTrimmedLeft (pads[(size_t) i].getWidth() - 38).withHeight (32); }
     bool hasMenu() const noexcept { return rig.footMode() != FootMode::presets; }
     int padAt (juce::Point<float>) const;
     void menu (int);
     Rig& rig; const bool big; std::array<juce::Rectangle<float>, kFeet + 2> pads; int hover = -1, held = -1; std::vector<float> seen;
+    std::array<float, kFeet + 2> flash {}; std::array<bool, kFeet> lit {}; float beat = 0;      // destello al pisar, qué estaba encendido y pulso del tempo
 };
 
 // Tarjeta lateral de entrada o de salida: valor, fader, vúmetro y un interruptor.
@@ -66,7 +70,7 @@ class ModeSwitch final : public juce::Component
 public:
     explicit ModeSwitch (Rig&);
     void refresh();
-    void paint (juce::Graphics& g) override { card (g, getLocalBounds().toFloat(), colours::deck, colours::line, 8); }
+    void paint (juce::Graphics& g) override { inset (g, getLocalBounds().toFloat(), 11); }
     void resized() override;
 private:
     std::array<std::unique_ptr<BarButton>, 3> modes; Rig& rig;

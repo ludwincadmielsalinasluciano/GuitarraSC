@@ -37,14 +37,15 @@ void CurveView::poll()
 }
 void CurveView::paint (Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat(); card (g, r, colours::deck, colours::line, 9);
+    const auto r = getLocalBounds().toFloat(); inset (g, r, 12, Colours::white, 0.12f); shine (g, r, 12, { r.getCentreX(), centred ? r.getCentreY() : r.getBottom() }, r.getWidth() * 0.6f, r.getHeight() * 0.9f, ink, 0.12f);
     g.setFont (text (11));
     for (float f : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f }) { const float x = xOf (f); g.setColour (Colours::white.withAlpha (0.07f)); g.fillRect (x, 0.0f, 1.0f, r.getHeight()); g.setColour (colours::faint); g.drawText (f >= 1000 ? String (roundToInt (f / 1000)) + "k" : String (roundToInt (f)), Rectangle<float> (x + 3, r.getBottom() - 16, 40, 14), Justification::centredLeft); }
     for (float d = -range + 6; d < range; d += 6) { g.setColour (Colours::white.withAlpha (d == 0 ? 0.18f : 0.06f)); g.fillRect (0.0f, yOf (d), r.getWidth(), 1.0f); }
     if (gain.size() != hz.size()) return;
     Path p; for (size_t i = 0; i < hz.size(); ++i) { const Point<float> q (xOf (hz[i]), std::clamp (yOf (gainToDb (gain[i])), 1.0f, r.getHeight() - 1)); if (i == 0) p.startNewSubPath (q); else p.lineTo (q); }
     auto fill = p; fill.lineTo (r.getRight(), centred ? yOf (0) : r.getBottom()); fill.lineTo (0, centred ? yOf (0) : r.getBottom()); fill.closeSubPath();
-    { const Graphics::ScopedSaveState save (g); Path edge; edge.addRoundedRectangle (r.reduced (1), 8); g.reduceClipRegion (edge); g.setColour (ink.withAlpha (0.14f)); g.fillPath (fill); g.setColour (editable ? colours::ivory : ink); g.strokePath (p, PathStrokeType (2)); }
+    { const Graphics::ScopedSaveState save (g); Path edge; edge.addRoundedRectangle (r.reduced (1), 11); g.reduceClipRegion (edge);
+        ColourGradient under (ink.withAlpha (0.42f), 0, 0, ink.withAlpha (centred ? 0.42f : 0.02f), 0, r.getBottom(), false); if (centred) under.addColour (0.5, ink.withAlpha (0.05f)); g.setGradientFill (under); g.fillPath (fill); neon (g, p, ink, 2.2f, 1); }
     if (! spectra.hz.empty())
     {
         float x = 10; const auto line = [&] (const std::vector<float>& db, Colour c, const char* name)
@@ -58,7 +59,7 @@ void CurveView::paint (Graphics& g)
     {
         const auto& n = nodes()[(size_t) i]; const auto c = position (n); const float d = i == active ? 17.0f : 13.0f;
         g.setColour (Colour (n.colour)); if (n.gain == nullptr) { g.fillRoundedRectangle (Rectangle<float> (6, d + 5).withCentre (c), 2); continue; }
-        const auto dot = Rectangle<float> (d + 7, d + 7).withCentre (c); g.fillEllipse (dot); g.setColour (colours::deck); g.setFont (text (12, true)); g.drawText (String (i), dot, Justification::centred);
+        const auto dot = Rectangle<float> (d + 7, d + 7).withCentre (c); bloom (g, c, d * 2.1f, d * 2.1f, Colour (n.colour), i == active ? 0.85f : 0.50f); g.setColour (Colour (n.colour)); g.fillEllipse (dot); g.setColour (Colours::white.withAlpha (0.55f)); g.drawEllipse (dot.reduced (0.6f), 1.1f); g.setColour (colours::deck); g.setFont (text (12, true)); g.drawText (String (i), dot, Justification::centred);
     }
 }
 void CurveView::mouseMove (const MouseEvent& e) { const int n = nodeAt (e.position); if (n != active) { active = n; repaint(); } setMouseCursor (n >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor); }
@@ -79,9 +80,9 @@ Rectangle<float> DeviceView::art() const
 }
 void DeviceView::paint (Graphics& g)
 {
-    const auto* s = rig.find (uid); if (s == nullptr) return; const auto r = getLocalBounds().toFloat(); card (g, r, colours::deck, colours::line, 11); const auto c = glow (*s->type).withAlpha (s->block->on ? 0.16f : 0.05f);
-    { const Graphics::ScopedSaveState save (g); Path edge; edge.addRoundedRectangle (r.reduced (1), 10); g.reduceClipRegion (edge); g.setGradientFill (ColourGradient (c, r.getCentreX(), r.getCentreY(), c.withAlpha (0.0f), r.getCentreX(), r.getCentreY() + std::max (r.getWidth(), r.getHeight()) * 0.62f, true)); g.fillRect (r); }
-    DeviceArt::draw (g, art(), *s, false);
+    const auto* s = rig.find (uid); if (s == nullptr) return; const auto r = getLocalBounds().toFloat(); const auto c = glow (*s->type); const bool on = s->block->on; const auto box = art(); glass (g, r, 14, on ? c : Colours::white, on ? 0.9f : 0.5f);
+    if (on) { shine (g, r, 14, r.getCentre(), r.getWidth() * 0.95f, r.getHeight() * 0.75f, c, 0.34f); shine (g, r, 14, { r.getCentreX(), box.getBottom() + 4 }, box.getWidth() * 0.8f, 26, c, 0.60f); }
+    DeviceArt::draw (g, box, *s, false);
 }
 void DeviceView::mouseMove (const MouseEvent& e) { const auto* s = rig.find (uid); setMouseCursor (s != nullptr && DeviceArt::footswitch (art(), *s->type).contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor); }
 void DeviceView::mouseDown (const MouseEvent& e) { const auto* s = rig.find (uid); if (s != nullptr && DeviceArt::footswitch (art(), *s->type).contains (e.position)) { rig.pressBlock (uid); repaint(); } }
@@ -245,15 +246,15 @@ void BlockPanel::poll()
 
 void BlockPanel::paint (Graphics& g)
 {
-    g.fillAll (colours::stage); g.setGradientFill (ColourGradient (tint.withAlpha (0.75f), (float) getWidth() * 0.5f, 0, tint.withAlpha (0.0f), 0, 0, true)); g.fillRect (0, 0, getWidth(), 1);
+    sheet (g, getLocalBounds().toFloat(), tint);
     if (selection.kind == Selection::Kind::none) return;
-    auto n = nameBox; card (g, n.toFloat(), colours::panel, colours::line, 9); n = n.reduced (12, 0); g.setColour (tint); g.setFont (text (17, true)); g.drawFittedText (title, n.withBottom (n.getCentreY() + 5), Justification::centredLeft, 1, 0.8f);
+    auto n = nameBox; glass (g, n.toFloat(), 11, tint, 1.1f); n = n.reduced (12, 0); g.setColour (tint.interpolatedWith (Colours::white, 0.25f)); g.setFont (text (17, true)); g.drawFittedText (title, n.withBottom (n.getCentreY() + 5), Justification::centredLeft, 1, 0.8f);
     g.setColour (colours::faint.brighter (0.2f)); g.setFont (text (11.5f)); g.drawText (place > 0 ? "Bloque " + String (place) + " de " + String (total) : String ("Para todos los presets"), n.withTop (n.getCentreY() + 3), Justification::centredLeft);
     g.setColour (colours::dim); g.setFont (text (13.5f)); if (helpBox.getWidth() > 120) g.drawFittedText (subtitle, helpBox, Justification::centredLeft, 2, 0.85f);
     for (auto& s : sections) if (! s.box.isEmpty())
     {
-        const auto r = s.box.toFloat(); card (g, r, colours::panel.interpolatedWith (s.tint, 0.045f), colours::line.interpolatedWith (s.tint, 0.16f), 11);
-        g.setColour (s.tint); g.setFont (caps (11.5f)); g.drawFittedText (upper (s.title), s.box.withHeight (28).reduced (6, 0).withTrimmedTop (3), Justification::centred, 1, 0.7f);
+        const auto r = s.box.toFloat(); glass (g, r, 14, s.tint.interpolatedWith (Colours::white, 0.35f), 0.75f); shine (g, r, 14, { r.getCentreX(), r.getY() }, r.getWidth() * 0.7f, std::min (110.0f, r.getHeight() * 0.6f), s.tint, 0.13f);
+        g.setColour (s.tint.interpolatedWith (Colours::white, 0.15f)); g.setFont (caps (11.5f)); g.drawFittedText (upper (s.title), s.box.withHeight (28).reduced (6, 0).withTrimmedTop (3), Justification::centred, 1, 0.7f);
     }
     if (! fileBox.isEmpty()) { g.setColour (colours::dim); g.setFont (text (12)); g.drawFittedText (fileLine, fileBox, Justification::centredLeft, 2, 0.8f); }
     auto line = strip; if (reduction) { g.setColour (colours::dim); g.setFont (caps (11)); g.drawText (u8 ("REDUCCIÓN"), line.removeFromLeft (92), Justification::centredLeft); }

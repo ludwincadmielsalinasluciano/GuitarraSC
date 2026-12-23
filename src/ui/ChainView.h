@@ -27,7 +27,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override { layout(); }
     void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override { hoverGap = hoverSpare = -1; repaint(); }
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hoverGap = hoverSpare = hoverTile = -1; repaint(); }
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -48,6 +49,15 @@ private:
     struct Tile { std::uint32_t uid; juce::Rectangle<float> box; };
     struct Gap { juce::Point<float> at; int index; bool lower, lane; };         // hueco donde se puede soltar: posición en la cadena y camino
     struct Fork { juce::Rectangle<float> split, join; float top, bottom; std::vector<juce::Rectangle<float>> a, b; };
+    // Un tramo de cable. `from` es el bloque que lo alimenta (0 = la entrada) y `before`, el tramo que alimenta a ese bloque.
+    struct Wire { juce::Path path; float start, length; std::uint32_t from; int before; juce::Colour colour; float level = 0; };
+    struct Picture { juce::Image image; std::vector<float> state; juce::String words; };
+    void connect();
+    bool energise();                                    // pone color y nivel a cada tramo; verdadero si algo cambió
+    void paintLight (juce::Graphics&);
+    void paintWires (juce::Graphics&);
+    void paintDevice (juce::Graphics&, const Tile&, const Slot&, juce::Point<float> offset, bool mirror);
+    float levelOf (std::uint32_t uid) const { const auto it = sounding.find (uid); return it != sounding.end() ? it->second : 0.0f; }
     void layout();
     float place (float scale, float x);
     int gapNear (juce::Point<float>) const;
@@ -61,9 +71,10 @@ private:
     Selection selection;
     Meter inMeter, outL, outR;
     float scroll = 0, content = 0;
-    int hoverGap = -1, hoverSpare = -1, dropAt = -1, dragging = -1;
+    int hoverGap = -1, hoverSpare = -1, hoverTile = -1, dropAt = -1, dragging = -1;
     juce::Point<float> grab, dragPos;
     std::vector<float> seen;
+    std::vector<Wire> wires; std::map<std::uint32_t, float> sounding; std::map<std::uint32_t, Picture> pictures; juce::Image spot; int spotTop = 0; float travel = 0, inLevel = 0, outLevel = 0;
     juce::String tip;
 };
 } // namespace gsc

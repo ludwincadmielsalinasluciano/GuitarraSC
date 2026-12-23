@@ -4,25 +4,25 @@ namespace gsc
 {
 using namespace juce;
 
-int NameButton::naturalWidth() const { return GlyphArrangement::getStringWidthInt (gsc::text (25, true), presetCode (rig.currentIndex()) + shown()) + 58; }
+int NameButton::naturalWidth() const { const auto code = presetCode (rig.currentIndex()); return GlyphArrangement::getStringWidthInt (title (27), shown()) + (code.isNotEmpty() ? GlyphArrangement::getStringWidthInt (gsc::text (16, true), code) + 28 : 0) + 48; }
 void NameButton::paintButton (Graphics& g, bool over, bool)
 {
-    auto r = getLocalBounds(); if (over || showsFocus (*this)) { g.setColour (Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (r.toFloat(), 8); if (showsFocus (*this)) { g.setColour (colours::accent); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 8, 1); } }
-    r.reduce (8, 0); const auto code = presetCode (rig.currentIndex()), title = shown(); g.setFont (gsc::text (25, true)); if (code.isNotEmpty()) { g.setColour (colours::good); g.drawText (code, r.removeFromLeft (GlyphArrangement::getStringWidthInt (gsc::text (25, true), code) + 10), Justification::centredLeft); }
-    const auto arrow = r.removeFromRight (20).toFloat(); g.setColour (colours::ivory); const int w = std::min (r.getWidth(), GlyphArrangement::getStringWidthInt (gsc::text (25, true), title) + 4); g.drawFittedText (title, r.withWidth (w), Justification::centredLeft, 1, 0.7f);
+    auto r = getLocalBounds(); if (over || showsFocus (*this)) { glass (g, r.toFloat(), 11, Colours::white, 0.6f); if (showsFocus (*this)) { g.setColour (colours::accent); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 11, 1); } }
+    r.reduce (8, 0); const auto code = presetCode (rig.currentIndex()), name = shown(); if (code.isNotEmpty()) { const auto key = sceneColour (rig.scene()); const auto tag = r.removeFromLeft (GlyphArrangement::getStringWidthInt (gsc::text (16, true), code) + 16).toFloat().withSizeKeepingCentre ((float) GlyphArrangement::getStringWidthInt (gsc::text (16, true), code) + 16, 26); r.removeFromLeft (12); glass (g, tag, 8, key, 1.8f); g.setColour (key.interpolatedWith (Colours::white, 0.45f)); g.setFont (gsc::text (16, true)); g.drawText (code, tag, Justification::centred); } g.setFont (title (27));
+    const auto arrow = r.removeFromRight (20).toFloat(); g.setColour (colours::ivory); const int w = std::min (r.getWidth(), GlyphArrangement::getStringWidthInt (title (27), name) + 4); g.drawFittedText (name, r.withWidth (w), Justification::centredLeft, 1, 0.7f);
     g.setColour (colours::faint.brighter (0.3f)); g.strokePath (iconPath (Icon::chevronDown, Rectangle<float> (13, 13).withCentre ({ std::min (arrow.getCentreX(), (float) (r.getX() + w) + 12), arrow.getCentreY() + 2 })), PathStrokeType (1.6f, PathStrokeType::curved, PathStrokeType::rounded));
 }
 
 MainView::MainView (Rig& r, AudioDeviceManager* d) : rig (r), devices (d), browser (r), chain (r), panel (r, d != nullptr), board (r, false), inCard (r, true), outCard (r, false), modes (r), tuner (r, feed), stage (r, feed), name (r)
 {
-    setLookAndFeel (&look); setWantsKeyboardFocus (true); addMouseListener (this, true); tips = std::make_unique<TooltipWindow> (this, 700); libraryOpen = remembered ("biblioteca_abierta", false); boardShown = remembered ("pedalera_visible", true);
+    setMotion (remembered ("luces_en_movimiento", true)); setLookAndFeel (&look); setOpaque (true); setWantsKeyboardFocus (true); key = sceneColour (rig.scene()); fill = ambientFill(); addMouseListener (this, true); tips = std::make_unique<TooltipWindow> (this, 700); libraryOpen = remembered ("biblioteca_abierta", false); boardShown = remembered ("pedalera_visible", true);
     for (Component* c : std::initializer_list<Component*> { &browser, &chain, &panel, &board, &inCard, &outCard, &modes, &name, &library, &save, &tune, &tempo, &previous, &next, &live, &fold }) addAndMakeVisible (c);
     addChildComponent (tuner); addChildComponent (stage);
     if (devices != nullptr) { audio = std::make_unique<AudioPanel> (rig, *devices); addChildComponent (*audio); addAndMakeVisible (record); addAndMakeVisible (audioButton); addChildComponent (enable); audio->onClose = [this] { setPage (Page::rig); }; }
     for (int i = 0; i < kScenes; ++i) { auto& b = scenes[(size_t) i]; b = std::make_unique<SceneButton> (rig, i); b->onClick = [this, i] { rig.selectScene (i); }; b->onMenu = [this, i] { sceneMenu (i, scenes[(size_t) i]->getScreenBounds()); }; addAndMakeVisible (*b); }
     for (auto* b : { &save, &tune, &record, &audioButton }) { b->quiet = true; b->size = 15; } library.size = live.size = fold.size = 13; previous.size = next.size = 13; live.outlined = true; live.lit = colours::good; enable.outlined = true; enable.lit = colours::warn;
     name.onClick = library.onClick = browser.onClose = [this] { setLibrary (! libraryOpen); }; previous.onClick = [this] { rig.step (-1); }; next.onClick = [this] { rig.step (1); }; save.onClick = [this] { if (! rig.save()) askSave(); };
-    tempo.onClick = [this] { rig.tap(); }; tempo.setTooltip ("Pulsa varias veces al ritmo para marcar el tempo"); tune.onClick = [this] { setPage (current == Page::tuner ? Page::rig : Page::tuner); }; live.onClick = [this] { setPage (Page::stage); };
+    tempo.led = 0; tempo.onClick = [this] { rig.tap(); beatLight (rig.bpm(), true); }; tempo.setTooltip ("Pulsa varias veces al ritmo para marcar el tempo"); tune.onClick = [this] { setPage (current == Page::tuner ? Page::rig : Page::tuner); }; live.onClick = [this] { setPage (Page::stage); };
     fold.onClick = [this] { boardShown = ! boardShown; if (rig.settings() != nullptr) rig.settings()->setValue ("pedalera_visible", boardShown); resized(); repaint(); };
     record.lit = colours::danger; record.onClick = [this] { toggleRecord(); }; audioButton.onClick = [this] { setPage (current == Page::audio ? Page::rig : Page::audio); }; enable.onClick = [this] { rig.engine.inputEnabled = true; resized(); repaint(); };
     chain.onSelect = [this] (Selection s) { choose (s); }; panel.onOpenAudio = [this] { setPage (Page::audio); }; panel.onClose = [this] { choose ({}); }; panel.onStep = [this] (int dir) { chain.step (dir); };
@@ -50,12 +50,18 @@ void MainView::presetChanged()
 {
     for (auto& b : scenes) b->refresh(); tempo.setButtonText (String (roundToInt (rig.bpm())) + " BPM"); modes.refresh(); board.repaint(); browser.refresh(); stage.refresh(); if (current != Page::stage) resized(); repaint();
 }
+Colour MainView::ambientFill() const { if (selection.kind == Selection::Kind::block) if (auto* s = const_cast<Rig&> (rig).find (selection.uid); s != nullptr && s->type->role == Role::normal) return glow (*s->type); return modeColour (rig.footMode()); }
 void MainView::say (const String& s) { message = s; messageTicks = 150; repaint(); }
 
 void MainView::timerCallback()
 {
     ++ticks; if (chain.isVisible()) chain.poll(); if (panel.isVisible()) panel.poll(); if (board.isVisible()) board.poll(); if (inCard.isVisible()) { inCard.poll(); outCard.poll(); } if (tuner.isVisible() && ticks % 2 == 0) tuner.poll(); if (stage.isVisible() && ticks % 2 == 0) stage.poll(); if (audio && audio->isVisible() && ticks % 10 == 0) audio->poll();
     if (messageTicks > 0 && --messageTicks == 0) repaint();
+    if (const float b = beatLight (rig.bpm()); std::abs (b - tempo.led) > 0.03f || (b == 0 && tempo.led != 0)) { tempo.led = b; tempo.repaint(); }
+    {   // Al cambiar de escena o de bloque, la sala pasa de un color al otro en un instante, sin saltar.
+        const auto wantKey = sceneColour (rig.scene()), wantFill = ambientFill(); const auto near_ = [] (Colour a, Colour b) { return std::abs (a.getRed() - b.getRed()) + std::abs (a.getGreen() - b.getGreen()) + std::abs (a.getBlue() - b.getBlue()) < 14; };
+        if (key != wantKey || fill != wantFill) { key = calm() || near_ (key, wantKey) ? wantKey : key.interpolatedWith (wantKey, 0.28f); fill = calm() || near_ (fill, wantFill) ? wantFill : fill.interpolatedWith (wantFill, 0.28f); if (current != Page::stage) repaint(); }
+    }
     if (ticks % 8 == 0) if (const auto t = String (roundToInt (rig.bpm())) + " BPM"; t != tempo.getButtonText()) tempo.setButtonText (t);      // en un DAW, el tempo lo marca el proyecto
     if (ticks % 15 == 0)
     {
@@ -98,22 +104,21 @@ void MainView::resized()
 
 void MainView::paint (Graphics& g)
 {
-    g.fillAll (colours::deck); if (current == Page::stage) return; g.setColour (colours::stage.brighter (0.03f)); g.fillRect (0, 0, getWidth(), 46); g.setColour (colours::line); g.fillRect (0, 45, getWidth(), 1);
-    g.setFont (text (17, true)); g.setColour (colours::ivory); g.drawText ("Guitarra", logo, Justification::centredLeft); g.setColour (colours::accent); g.drawText ("SC", logo.withTrimmedLeft (GlyphArrangement::getStringWidthInt (text (17, true), "Guitarra") + 1), Justification::centredLeft);
-    if (messageTicks > 0) { const int x = library.getRight() + 14; g.setColour (colours::accent.brighter (0.2f)); g.setFont (text (14)); g.drawFittedText (message, Rectangle<int>::leftTopRightBottom (x, 0, tempo.getX() - 12, 45), Justification::centred, 1, 0.8f); }
+    if (current == Page::stage) { g.fillAll (colours::deck); return; } backdrop.paint (g, getLocalBounds(), key, fill, current == Page::rig ? 1.0f : 0.55f);
+    const auto top = Rectangle<float> (0, 0, (float) getWidth(), 46); g.setColour (Colours::white.withAlpha (0.028f)); g.fillRect (top); if (rig.engine.isRecording()) { bloom (g, { (float) record.getBounds().getCentreX(), 46 }, 260, 60, colours::danger, 0.35f); g.setColour (colours::danger.withAlpha (0.75f)); } else g.setColour (Colours::white.withAlpha (0.075f)); g.fillRect (top.withTop (45));
+    g.setFont (text (17, true)); g.setColour (colours::ivory); g.drawText ("Guitarra", logo, Justification::centredLeft); g.setColour (key.interpolatedWith (Colours::white, 0.2f)); g.drawText ("SC", logo.withTrimmedLeft (GlyphArrangement::getStringWidthInt (text (17, true), "Guitarra") + 1), Justification::centredLeft);
+    if (messageTicks > 0) { const auto room = Rectangle<int>::leftTopRightBottom (library.getRight() + 14, 0, tempo.getX() - 12, 45); const int w = std::min (room.getWidth(), GlyphArrangement::getStringWidthInt (text (14), message) + 36); const auto pill = room.withSizeKeepingCentre (w, 30); glass (g, pill.toFloat(), 15, colours::accent, 1.6f); g.setColour (colours::ivory); g.setFont (text (14)); g.drawFittedText (message, pill.reduced (12, 0), Justification::centred, 1, 0.8f); }
     if (current != Page::rig) return;
-    g.setColour (colours::stage); g.fillRect (headerBox); g.setColour (colours::line); g.fillRect (headerBox.withTop (headerBox.getBottom() - 1));
-    { const auto scene = rig.sceneName (rig.scene()); const auto area = Rectangle<int>::leftTopRightBottom (next.getRight() + 8, headerBox.getY(), scenes[0]->getX() - 10, headerBox.getBottom()); if (area.getWidth() > 44) { g.setColour (sceneColour (rig.scene())); g.setFont (text (14, true)); g.drawFittedText (scene, area, Justification::centredRight, 1, 0.75f); } }
+    { const auto scene = rig.sceneName (rig.scene()); const auto area = Rectangle<int>::leftTopRightBottom (next.getRight() + 8, headerBox.getY(), scenes[0]->getX() - 10, headerBox.getBottom()); if (area.getWidth() > 44) { g.setColour (key.interpolatedWith (Colours::white, 0.25f)); g.setFont (text (15, true)); g.drawFittedText (scene, area, Justification::centredRight, 1, 0.75f); } }
     {
-        auto b = loadBox; const bool hot = rig.engine.load > 0.7f; g.setFont (caps (11)); g.setColour (colours::faint.brighter (0.2f)); g.drawText ("CPU", b.removeFromLeft (34), Justification::centredLeft); if (loadBox.getWidth() > 100) { auto bar = b.removeFromLeft (50).toFloat().withSizeKeepingCentre (50, 4); g.setColour (colours::raised); g.fillRoundedRectangle (bar, 2); g.setColour (hot ? colours::danger : colours::accent); g.fillRoundedRectangle (bar.withWidth (std::max (4.0f, 50 * std::min (1.0f, (float) shownCpu / 100))), 2); }
+        auto b = loadBox; const bool hot = rig.engine.load > 0.7f; g.setFont (caps (11)); g.setColour (colours::faint.brighter (0.2f)); g.drawText ("CPU", b.removeFromLeft (34), Justification::centredLeft); if (loadBox.getWidth() > 100) { auto bar = b.removeFromLeft (50).toFloat().withSizeKeepingCentre (50, 4); ledBar (g, bar, colours::accent, 0); ledBar (g, bar.withWidth (std::max (4.0f, 50 * std::min (1.0f, (float) shownCpu / 100))), hot ? colours::danger : colours::accent, hot ? 1.0f : 0.75f); }
         g.setColour (hot ? colours::danger : colours::ivory); g.setFont (text (14, true)); g.drawText (String (shownCpu) + " %", b.removeFromLeft (46), Justification::centredRight); if (b.getWidth() > 90) { b.removeFromLeft (14); g.setFont (caps (11)); g.setColour (colours::faint.brighter (0.2f)); g.drawText ("LAT", b.removeFromLeft (30), Justification::centredLeft); g.setColour (colours::ivory); g.setFont (text (14, true)); g.drawText (String (latency, 1) + " ms", b, Justification::centredLeft); }
     }
     if (! boardHead.isEmpty())
     {
-        const auto area = getLocalBounds().withLeft (boardHead.getX()).withTop (boardHead.getY()); g.setColour (colours::stage); g.fillRect (area); g.setColour (colours::line); g.fillRect (area.withHeight (1)); g.setColour (colours::dim); g.setFont (caps (11.5f)); g.drawText ("PEDALERA", boardHead.withTrimmedLeft (18), Justification::centredLeft);
-        if (boardShown) { const auto c = modeColour (rig.footMode()); ColourGradient line (c.withAlpha (0.0f), (float) boardHead.getX() + 10, 0, c.withAlpha (0.0f), (float) boardHead.getRight() - 10, 0, false); line.addColour (0.05, c); line.addColour (0.95, c); g.setGradientFill (line); g.fillRect (boardHead.withTop (boardHead.getBottom() - 2).reduced (12, 0)); }
+        const auto area = getLocalBounds().withLeft (boardHead.getX()).withTop (boardHead.getY()); sheet (g, area.toFloat(), modeColour (rig.footMode())); g.setColour (colours::dim); g.setFont (caps (11.5f)); g.drawText ("PEDALERA", boardHead.withTrimmedLeft (22), Justification::centredLeft);
     }
-    if (! banner.isEmpty()) { card (g, banner.toFloat(), colours::deck.interpolatedWith (colours::warn, 0.10f), colours::warn.withAlpha (0.45f), 9); g.setColour (colours::ivory); g.setFont (text (13.5f)); g.drawFittedText (u8 ("La entrada está apagada para evitar acoples con el micrófono. Conecta audífonos, elige tu interfaz en Audio y actívala."), banner.reduced (14, 0).withTrimmedRight (146), Justification::centredLeft, 2, 0.85f); }
+    if (! banner.isEmpty()) { glass (g, banner.toFloat(), 12, colours::warn, 1.5f); shine (g, banner.toFloat(), 12, banner.getTopLeft().toFloat(), 420, 70, colours::warn, 0.20f); g.setColour (colours::ivory); g.setFont (text (13.5f)); g.drawFittedText (u8 ("La entrada está apagada para evitar acoples con el micrófono. Conecta audífonos, elige tu interfaz en Audio y actívala."), banner.reduced (14, 0).withTrimmedRight (146), Justification::centredLeft, 2, 0.85f); }
 }
 
 bool MainView::keyPressed (const KeyPress& k)

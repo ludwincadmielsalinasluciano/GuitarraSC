@@ -75,14 +75,14 @@ void ChainView::select (Selection s)
 }
 void ChainView::showMeters (bool b) { for (auto* m : { &inMeter, &outL, &outR }) m->setVisible (b); }
 void ChainView::change (Selection s) { select (s); if (onSelect) onSelect (s); }
-void ChainView::rebuild() { dragging = -1; layout(); repaint(); }
+void ChainView::rebuild() { dragging = hoverTile = -1; std::erase_if (pictures, [this] (const auto& p) { return rig.find (p.first) == nullptr; }); layout(); repaint(); }
 void ChainView::setScroll (float s) { scroll = std::clamp (s, 0.0f, std::max (0.0f, content - viewport.getWidth())); layout(); repaint(); }
 
 // Coloca los aparatos a una escala dada y devuelve dónde acaba la fila.
 float ChainView::place (float scale, float x)
 {
     const auto& slots = rig.slots(); const int n = (int) slots.size(); tiles.clear(); gaps.clear(); forks.clear();
-    const float gap = 28 * std::max (scale, 0.7f), cy = viewport.getCentreY(), tall = std::min (viewport.getHeight() - 12, 214.0f) * scale, low = std::min (viewport.getHeight() * 0.5f - 12, 158.0f) * scale;
+    const float gap = 36 * std::max (scale, 0.7f), cy = viewport.getCentreY(), tall = std::min (viewport.getHeight() - 12, 214.0f) * scale, low = std::min (viewport.getHeight() * 0.5f - 12, 158.0f) * scale;
     const auto type = [&] (int i) -> const BlockType& { return *slots[(size_t) i].type; };
     x += gap;
     for (int i = 0; i < n; ++i)
@@ -114,17 +114,17 @@ float ChainView::place (float scale, float x)
 static constexpr float kSmallest = 0.54f;        // más pequeños, los aparatos dejan de leerse
 void ChainView::layout()
 {
-    auto r = getLocalBounds().toFloat().reduced (10, 12); const float io = 66;
+    auto r = getLocalBounds().toFloat().reduced (10, 12).withTrimmedBottom (getHeight() > 240 ? 14.0f : 0.0f); const float io = 66;      // abajo queda sitio para el reflejo
     inBox = r.removeFromLeft (io).withSizeKeepingCentre (io, std::min (92.0f, r.getHeight())); outBox = r.removeFromRight (io).withSizeKeepingCentre (io, std::min (92.0f, r.getHeight())); viewport = r;
     // Si no cabe, primero se encogen los aparatos y solo después aparece el desplazamiento.
     float scale = 1; for (int i = 0; i < 5; ++i) { content = place (scale, 0); if (content <= r.getWidth() || scale <= kSmallest) break; scale = std::max (kSmallest, scale * (r.getWidth() - 1) / content); } content = place (scale, 0);
     scroll = std::clamp (scroll, 0.0f, std::max (0.0f, content - r.getWidth()));
     const float end = place (scale, r.getX() - scroll);
     // Huecos de pedal hasta la salida.
-    spare.clear(); const float gap = 28 * std::max (scale, 0.7f), h = std::min (r.getHeight() - 12, 214.0f) * scale, w = std::max (70.0f, h * 0.60f);
+    spare.clear(); const float gap = 36 * std::max (scale, 0.7f), h = std::min (r.getHeight() - 12, 214.0f) * scale, w = std::max (70.0f, h * 0.60f);
     if (rig.canAdd()) if (const int n = (int) ((r.getRight() - end) / (w + gap)); n > 0) { const float each = (r.getRight() - end - gap * (float) n) / (float) n, wide = std::min (each, w * 1.35f); for (int i = 0; i < n; ++i) spare.push_back ({ end + (float) i * (wide + gap), r.getCentreY() - h * 0.5f, wide, h }); }
     inMeter.setBounds (inBox.withTop (inBox.getBottom() - 14).withHeight (5).reduced (9, 0).toNearestInt());
-    outL.setBounds (outBox.withTop (outBox.getBottom() - 17).withHeight (4).reduced (9, 0).toNearestInt()); outR.setBounds (outL.getBounds().translated (0, 6));
+    outL.setBounds (outBox.withTop (outBox.getBottom() - 17).withHeight (4).reduced (9, 0).toNearestInt()); outR.setBounds (outL.getBounds().translated (0, 6)); connect();
 }
 
 int ChainView::gapNear (Point<float> p) const
@@ -134,48 +134,119 @@ int ChainView::gapNear (Point<float> p) const
 }
 int ChainView::tileAt (Point<float> p) const { if (viewport.contains (p)) for (int i = 0; i < (int) tiles.size(); ++i) if (tiles[(size_t) i].box.contains (p)) return i; return -1; }
 
+// Cada tramo sabe quién lo alimenta. Así, un bloque apagado deja pasar la luz que le llega.
+void ChainView::connect()
+{
+    std::vector<float> old; for (auto& w : wires) old.push_back (w.level); wires.clear(); if (tiles.size() != rig.slots().size()) return; const float y = viewport.getCentreY(); const int n = (int) tiles.size();
+    const auto add = [&] (Path p, std::uint32_t from, int before) { const float at = p.getBounds().getX(), length = p.getLength(); wires.push_back ({ std::move (p), at, length, from, before, colours::ivory, wires.size() < old.size() ? old[wires.size()] : 0.0f }); return (int) wires.size() - 1; };
+    const auto straight = [] (float a, float b, float at) { Path p; p.startNewSubPath (a, at); p.lineTo (std::max (a, b), at); return p; };
+    float x = inBox.getRight(); std::uint32_t from = 0; int before = -1; size_t fork = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        const auto& s = rig.slots()[(size_t) i]; const auto& box = tiles[(size_t) i].box; const int into = add (straight (x, box.getX(), y), from, before);
+        if (s.type->role != Role::split || fork >= forks.size()) { x = box.getRight(); from = s.uid; before = into; continue; }
+        const auto& f = forks[fork++]; int end = i + 1; while (end < n && rig.slots()[(size_t) end].type->role != Role::join) ++end; const float a = f.split.getCentreX(), b = f.join.getCentreX(); int last = into;
+        for (const bool lower : { false, true })
+        {
+            const float ly = lower ? f.bottom : f.top; Path p; p.startNewSubPath (a, y); p.lineTo (a, ly); std::uint32_t source = s.uid; int prior = into;
+            for (int k = i + 1; k < end; ++k) if (rig.slots()[(size_t) k].lower == lower) { const auto& t = tiles[(size_t) k].box; p.lineTo (t.getX(), ly); prior = add (p.createPathWithRoundedCorners (12), source, prior); source = tiles[(size_t) k].uid; p.clear(); p.startNewSubPath (t.getRight(), ly); }
+            p.lineTo (b, ly); p.lineTo (b, y); const int w = add (p.createPathWithRoundedCorners (12), source, prior); if (! lower) last = w;
+        }
+        if (end >= n) return; x = f.join.getRight(); from = tiles[(size_t) end].uid; before = last; i = end;
+    }
+    add (straight (x, outBox.getX(), y), from, before); energise();
+}
+bool ChainView::energise()
+{
+    auto& e = rig.engine; bool moved = false; const float input = e.inputEnabled ? loudness (e.inputPeak) : 0.0f; sounding.clear();
+    const auto ease = [&moved] (float& shown, float target) { const float next = target > shown ? target : std::max (target, shown * 0.86f - 0.004f); if (std::abs (next - shown) > 0.004f) moved = true; shown = next; };
+    std::vector<float> live (wires.size()); ease (inLevel, input); ease (outLevel, e.outputMute ? 0.0f : loudness (std::max (e.outputPeakL, e.outputPeakR)));
+    for (size_t i = 0; i < wires.size(); ++i)
+    {
+        auto& w = wires[i]; const auto* s = w.from != 0 ? rig.find (w.from) : nullptr; const bool on = s != nullptr && s->block->on; const bool known = isPositiveAndBelow (w.before, (int) i);
+        live[i] = s == nullptr ? input : on ? loudness (s->block->meter) : known ? live[(size_t) w.before] : 0.0f; if (s != nullptr) sounding[w.from] = std::max (0.0f, on ? live[i] : 0.0f);
+        const auto c = s == nullptr ? colours::accent : on && s->type->role == Role::normal ? glow (*s->type) : known ? wires[(size_t) w.before].colour : colours::accent; if (c != w.colour) { w.colour = c; moved = true; } ease (w.level, live[i]);
+    }
+    return moved;
+}
+
 static void plus (Graphics& g, Point<float> c, float radius, bool lit)
 {
-    const auto r = Rectangle<float> (radius * 2, radius * 2).withCentre (c); g.setColour (lit ? colours::accent : colours::deck); g.fillEllipse (r); if (! lit) { g.setColour (colours::line.brighter (0.35f)); g.drawEllipse (r.reduced (0.5f), 1); }
+    const auto r = Rectangle<float> (radius * 2, radius * 2).withCentre (c); if (lit) { halo (g, r, radius, colours::accent, 9); g.setColour (colours::accent.brighter (0.4f)); g.fillEllipse (r); } else { g.setColour (colours::deck.withAlpha (0.62f)); g.fillEllipse (r); g.setColour (Colours::white.withAlpha (0.22f)); g.drawEllipse (r.reduced (0.5f), 1); }
     g.setColour (lit ? colours::deck : colours::dim); const float a = radius * 0.45f, w = lit ? 2.2f : 1.2f; g.fillRect (Rectangle<float> (a * 2, w).withCentre (c)); g.fillRect (Rectangle<float> (w, a * 2).withCentre (c));
+}
+
+// Luz detrás de cada aparato y en el suelo: solo si está encendido, y más fuerte cuanto más suena.
+void ChainView::paintLight (Graphics& g)
+{
+    for (int i = 0; i < (int) tiles.size(); ++i) if (i != dragging) if (const auto* s = rig.find (tiles[(size_t) i].uid); s != nullptr && s->type->role == Role::normal)
+    {
+        const auto& b = tiles[(size_t) i].box; const bool chosen = selection.kind == Selection::Kind::block && selection.uid == s->uid; const Point<float> foot (b.getCentreX(), b.getBottom() + 2);
+        if (chosen)
+        {
+            const int w = roundToInt (b.getWidth() * 2.0f), h = roundToInt (b.getBottom() + 16), top = roundToInt (b.getY()); if (spot.getWidth() != w || spot.getHeight() != h || spotTop != top) { spot = spotlight (w, h, (float) top, 0.42f, 0.24f); spotTop = top; }
+            g.setOpacity (1.0f); g.drawImageAt (spot, roundToInt (b.getCentreX() - (float) w * 0.5f), 0); bloom (g, foot, b.getWidth() * 0.95f, b.getHeight() * 0.13f, Colours::white, 0.42f);
+        }
+        if (! s->block->on) continue; const auto c = glow (*s->type); const float level = levelOf (s->uid); bloom (g, b.getCentre(), b.getWidth() * 1.05f, b.getHeight() * 0.86f, c, 0.13f + 0.20f * level); bloom (g, foot, b.getWidth() * 0.80f, std::max (12.0f, b.getHeight() * 0.13f), c, 0.34f + 0.44f * level);
+    }
+}
+void ChainView::paintWires (Graphics& g)
+{
+    const PathStrokeType sleeve (7.0f, PathStrokeType::curved, PathStrokeType::rounded); g.setColour (colours::deck.withAlpha (0.75f)); for (auto& w : wires) g.strokePath (w.path, sleeve);
+    for (auto& w : wires) neon (g, w.path, w.colour, 2.8f, w.level);
+    // Destellos que viajan de la entrada a la salida mientras hay señal.
+    if (calm()) return; constexpr float every = 104; for (auto& w : wires) if (w.level > 0.06f) for (float d = every - std::fmod (w.start - travel + every * 1000, every); d < w.length; d += every) { const auto p = w.path.getPointAlongPath (d); bloom (g, p, 17, 17, w.colour, w.level); g.setColour (Colours::white.withAlpha (0.35f + 0.65f * w.level)); g.fillEllipse (Rectangle<float> (6, 6).withCentre (p)); }
+}
+// El dibujo de cada aparato, con su reflejo en el suelo, se guarda hecho: la luz cambia treinta veces por segundo, él no.
+void ChainView::paintDevice (Graphics& g, const Tile& tile, const Slot& s, Point<float> offset, bool mirror)
+{
+    const bool normal = s.type->role == Role::normal, chosen = selection.kind == Selection::Kind::block && selection.uid == s.uid; const float scale = std::max (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), w = tile.box.getWidth(), h = tile.box.getHeight(), pad = 18, depth = normal && mirror ? h * 0.26f : 0.0f;
+    std::vector<float> state { scale, w, h, depth, s.block->on ? 1.0f : 0.0f, chosen ? 1.0f : 0.0f, s.block->file.loaded ? 1.0f : 0.0f }; for (size_t i = 0; i < s.type->params.size(); ++i) state.push_back (s.block->param[i]); const auto words = u8 (s.block->file.title) + s.problem;
+    auto& p = pictures[s.uid]; if (! p.image.isValid() || p.state != state || p.words != words)
+    {
+        const int iw = (int) std::ceil ((w + pad * 2) * scale), ih = (int) std::ceil ((h + pad * 2 + depth) * scale); const auto box = Rectangle<float> (pad, pad, w, h); Image made (Image::ARGB, iw, ih, true, NativeImageType());
+        if (depth > 0)
+        {
+            { Graphics m (made); m.addTransform (AffineTransform::scale (scale)); m.reduceClipRegion (Rectangle<float> (0, pad + h + 3, w + pad * 2, depth).toNearestInt()); m.addTransform (AffineTransform (1, 0, 0, 0, -1, 2 * (pad + h) + 5)); DeviceArt::draw (m, box, s, false); }
+            Image::BitmapData d (made, Image::BitmapData::readWrite); const float top = (pad + h + 2) * scale; for (int y = std::max (0, (int) top); y < ih; ++y) { const float t = 1 - ((float) y - top) / (depth * scale), k = t <= 0 ? 0.0f : 0.30f * t * t; for (int x = 0; x < iw; ++x) reinterpret_cast<PixelARGB*> (d.getPixelPointer (x, y))->multiplyAlpha (k); }
+        }
+        { Graphics m (made); m.addTransform (AffineTransform::scale (scale)); DeviceArt::draw (m, box, s, chosen); } p = { std::move (made), std::move (state), words };
+    }
+    const auto snap = [scale] (float v) { return std::round (v * scale) / scale; }; g.drawImageTransformed (p.image, AffineTransform::scale (1 / scale).translated (snap (tile.box.getX() + offset.x - pad), snap (tile.box.getY() + offset.y - pad)));
 }
 
 void ChainView::paint (Graphics& g)
 {
-    g.fillAll (colours::deck); const float y = viewport.getCentreY();
-    const auto io = [&] (Rectangle<float> b, const String& name, const String& what, bool selected, Colour ink)
+    const float y = viewport.getCentreY();
+    const auto io = [&] (Rectangle<float> b, const String& name, const String& what, bool selected, Colour ink, Colour lamp, float level)
     {
-        if (selected) halo (g, b, 9, colours::accent, 12); g.setGradientFill (ColourGradient (Colour (0xff2f2b4a), b.getX(), b.getY(), Colour (0xff1b1a2a), b.getX(), b.getBottom(), false)); g.fillRoundedRectangle (b, 9);
-        g.setColour (selected ? colours::accent : Colour (0xff45416a)); g.drawRoundedRectangle (b.reduced (0.5f), 9, selected ? 2.0f : 1.0f); const auto t = b.withTrimmedBottom (inMeter.isVisible() ? 14.0f : 0.0f);
-        g.setColour (colours::ivory); g.setFont (text (13.5f, true)); fitText (g, name, t.withBottom (t.getCentreY() + 2).reduced (3, 0), Justification::centredBottom); g.setColour (ink); g.setFont (text (11.5f)); fitText (g, what, t.withTop (t.getCentreY() + 3).reduced (3, 0), Justification::centredTop);
+        const bool meters = inMeter.isVisible(); if (selected) halo (g, b, 14, Colours::white.withAlpha (0.6f), 12); g.setColour (colours::deck.withAlpha (0.50f)); g.fillRoundedRectangle (b, 14); glass (g, b, 14, lamp, selected ? 1.7f : 1.0f); shine (g, b, 14, { b.getCentreX(), b.getBottom() }, b.getWidth(), b.getHeight() * 0.9f, lamp, 0.10f + 0.40f * level);
+        if (selected) { g.setColour (Colours::white.withAlpha (0.92f)); g.drawRoundedRectangle (b.reduced (0.5f), 14, 1.6f); } if (! meters) ledBar (g, b.withTop (b.getBottom() - 12).withHeight (4).reduced (12, 0), lamp, std::max (0.12f, level)); const auto t = b.withTrimmedBottom (meters ? 14.0f : 8.0f);
+        g.setColour (colours::ivory); g.setFont (text (13.5f, true)); fitText (g, name, t.withBottom (t.getCentreY() + 2).reduced (4, 0), Justification::centredBottom); g.setColour (ink); g.setFont (text (11.5f)); fitText (g, what, t.withTop (t.getCentreY() + 3).reduced (4, 0), Justification::centredTop);
     };
     {
-        const Graphics::ScopedSaveState save (g); g.reduceClipRegion (Rectangle<float>::leftTopRightBottom (inBox.getRight(), 0, outBox.getX(), (float) getHeight()).toNearestInt());
-        for (int i = 0; i < (int) spare.size(); ++i) { const auto& b = spare[(size_t) i]; if (i == hoverSpare && dragging < 0) { g.setColour (colours::accent.withAlpha (0.07f)); g.fillRoundedRectangle (b, 9); } dashed (g, b.reduced (0.5f), 9, i == hoverSpare ? colours::accent : colours::line.brighter (0.12f)); }
-
-        // Un cable fino y recto; los caminos A y B salen en ángulo del nodo que los abre.
-        const auto wire = [&] (const Path& p) { g.setColour (Colour (0xff6a668f)); g.strokePath (p, PathStrokeType (1.8f, PathStrokeType::curved, PathStrokeType::rounded)); };
-        const auto straight = [&] (float a, float b) { Path p; p.startNewSubPath (a, y); p.lineTo (b, y); wire (p); };
-        float from = inBox.getRight();
-        for (auto& f : forks)
-        {
-            const float a = f.split.getCentreX(), b = f.join.getCentreX(); straight (from, a); from = b;
-            for (float ly : { f.top, f.bottom }) { Path p; p.startNewSubPath (a, y); p.lineTo (a, ly); p.lineTo (b, ly); p.lineTo (b, y); wire (p.createPathWithRoundedCorners (12)); g.setColour (colours::accent.withAlpha (0.8f)); g.setFont (text (12, true)); g.drawText (ly < y ? "A" : "B", Rectangle<float> (16, 16).withCentre ({ a - 11, ly < y ? ly + 8 : ly - 8 }), Justification::centred); }
-        }
-        straight (from, outBox.getX());
-        for (int i = 0; i < (int) gaps.size(); ++i) if (dragging < 0 && dropAt < 0 && (spare.empty() || i + 1 < (int) gaps.size())) plus (g, gaps[(size_t) i].at, i == hoverGap ? 12.0f : 7.0f, i == hoverGap);
+        const Graphics::ScopedSaveState save (g); g.reduceClipRegion (Rectangle<float>::leftTopRightBottom (inBox.getRight(), 0, outBox.getX(), (float) getHeight()).toNearestInt()); paintLight (g);
+        for (int i = 0; i < (int) spare.size(); ++i) { const auto& b = spare[(size_t) i]; const bool over = i == hoverSpare && dragging < 0; glass (g, b, 12, over ? colours::accent : Colours::white, over ? 1.0f : 0.20f); if (over) { g.setColour (colours::accent.withAlpha (0.8f)); g.drawRoundedRectangle (b.reduced (0.5f), 12, 1.2f); } }
+        paintWires (g); for (auto& f : forks) { g.setColour (colours::dim); g.setFont (text (12, true)); for (float ly : { f.top, f.bottom }) g.drawText (ly < y ? "A" : "B", Rectangle<float> (16, 16).withCentre ({ f.split.getCentreX() - 11, ly < y ? ly + 8 : ly - 8 }), Justification::centred); }
+        for (int i = 0; i < (int) gaps.size(); ++i) if (dragging < 0 && dropAt < 0 && (spare.empty() || i + 1 < (int) gaps.size())) plus (g, gaps[(size_t) i].at, i == hoverGap ? 12.0f : isMouseOver() ? 7.0f : 5.0f, i == hoverGap);
         for (int i = 0; i < (int) spare.size(); ++i) plus (g, spare[(size_t) i].getCentre(), i == hoverSpare ? 13.0f : 9.0f, i == hoverSpare && dragging < 0);
-        for (int i = 0; i < (int) tiles.size(); ++i) if (i != dragging) if (auto* s = rig.find (tiles[(size_t) i].uid)) DeviceArt::draw (g, tiles[(size_t) i].box, *s, selection.kind == Selection::Kind::block && selection.uid == s->uid);
+        for (int i = 0; i < (int) tiles.size(); ++i) if (i != dragging) if (auto* s = rig.find (tiles[(size_t) i].uid))
+        {
+            const auto& t = tiles[(size_t) i]; bool above = false; for (auto& f : forks) above |= std::abs (t.box.getCentreY() - f.top) < 1; paintDevice (g, t, *s, {}, ! above);      // la fila de arriba no tiene suelo debajo
+            if (s->block->on && std::strcmp (s->type->id, "amp") == 0) { const auto cloth = t.box.reduced (t.box.getWidth() * 0.06f).withTrimmedTop (t.box.getHeight() * 0.37f); shine (g, cloth, 3, { cloth.getCentreX(), cloth.getBottom() }, cloth.getWidth() * 0.6f, cloth.getHeight() * 0.9f, Colour (0xffffa045), 0.42f * levelOf (s->uid)); }      // las válvulas se avivan al tocar
+            if (i == hoverTile && dragging < 0 && ! (selection.kind == Selection::Kind::block && selection.uid == t.uid)) { g.setColour (Colours::white.withAlpha (0.45f)); s->type->role == Role::normal ? g.drawRoundedRectangle (t.box.expanded (2.5f), t.box.getWidth() * 0.055f + 2.5f, 1.2f) : g.drawEllipse (Rectangle<float> (t.box.getWidth(), t.box.getWidth()).withCentre (t.box.getCentre()), 1.2f); }
+        }
         if (tiles.empty()) { g.setColour (colours::dim); g.setFont (text (15)); g.drawText (u8 ("Pulsa un hueco para poner el primer bloque, o arrastra uno desde la biblioteca"), viewport.withTop (viewport.getBottom() - 24), Justification::centred); }
 
-        if (dropAt >= 0) { const auto& q = gaps[(size_t) std::min (dropAt, (int) gaps.size() - 1)]; const auto bar = Rectangle<float> (4, viewport.getHeight() * (q.lane ? 0.42f : 0.8f)).withCentre (q.at); halo (g, bar, 2, colours::accent, 10); g.setColour (colours::accent); g.fillRoundedRectangle (bar, 2); }
-        if (dragging >= 0 && dragging < (int) tiles.size()) if (auto* s = rig.find (tiles[(size_t) dragging].uid)) { g.beginTransparencyLayer (0.88f); DeviceArt::draw (g, tiles[(size_t) dragging].box.withPosition (dragPos - grab), *s, true); g.endTransparencyLayer(); }
+        if (dragging >= 0 && dragging < (int) tiles.size()) { const auto& b = tiles[(size_t) dragging].box; g.setColour (colours::deck.withAlpha (0.35f)); g.fillRoundedRectangle (b, 10); glass (g, b, 10, Colours::white, 0.45f); }      // el sitio que deja libre
+        if (dropAt >= 0) { const auto& q = gaps[(size_t) std::min (dropAt, (int) gaps.size() - 1)]; const auto bar = Rectangle<float> (4, viewport.getHeight() * (q.lane ? 0.42f : 0.8f)).withCentre (q.at); bloom (g, q.at, 46, bar.getHeight() * 0.6f, colours::accent, 0.45f); halo (g, bar, 2, colours::accent, 10); g.setColour (Colours::white); g.fillRoundedRectangle (bar, 2); }
+        if (dragging >= 0 && dragging < (int) tiles.size()) if (auto* s = rig.find (tiles[(size_t) dragging].uid)) { g.setOpacity (0.9f); paintDevice (g, tiles[(size_t) dragging], *s, dragPos - grab - tiles[(size_t) dragging].box.getPosition(), false); g.setOpacity (1.0f); }
     }
-    static constexpr const char* inputs[] { "Entrada 1", "Entrada 2", "Entrada 1+2" };
-    io (inBox, inputs[(size_t) std::clamp (rig.engine.inputChannel.load(), 0, 2)], rig.engine.inputEnabled ? "inicio" : "apagada", selection.kind == Selection::Kind::input, rig.engine.inputEnabled ? colours::dim : colours::danger);
-    io (outBox, "Salida", rig.engine.outputMute ? "en silencio" : u8 ("estéreo"), selection.kind == Selection::Kind::output, rig.engine.outputMute ? colours::warn : colours::dim);
-    if (content > viewport.getWidth() + 1) { const float w = viewport.getWidth() * viewport.getWidth() / content; g.setColour (colours::faint); g.fillRoundedRectangle (viewport.getX() + (viewport.getWidth() - w) * scroll / (content - viewport.getWidth()), (float) getHeight() - 6, w, 3, 1.5f); }
-    if (showsFocus (*this)) { g.setColour (colours::accent.withAlpha (0.35f)); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), 8, 1); }
+    static constexpr const char* inputs[] { "Entrada 1", "Entrada 2", "Entrada 1+2" }; auto& e = rig.engine; const auto heat = [] (float level) { return level > 0.97f ? colours::danger : level > 0.86f ? colours::warn : colours::good; };
+    io (inBox, inputs[(size_t) std::clamp (e.inputChannel.load(), 0, 2)], e.inputEnabled ? "inicio" : "apagada", selection.kind == Selection::Kind::input, e.inputEnabled ? colours::dim : colours::danger, e.inputEnabled ? heat (inLevel) : colours::danger, e.inputEnabled ? inLevel : 0.7f);
+    io (outBox, "Salida", e.outputMute ? "en silencio" : u8 ("estéreo"), selection.kind == Selection::Kind::output, e.outputMute ? colours::warn : colours::dim, e.outputMute ? colours::warn : heat (outLevel), e.outputMute ? 0.7f : outLevel);
+    if (content > viewport.getWidth() + 1) { const float w = viewport.getWidth() * viewport.getWidth() / content; g.setColour (Colours::white.withAlpha (0.22f)); g.fillRoundedRectangle (viewport.getX() + (viewport.getWidth() - w) * scroll / (content - viewport.getWidth()), (float) getHeight() - 6, w, 3, 1.5f); }
+    if (showsFocus (*this)) { g.setColour (colours::accent.withAlpha (0.5f)); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), 12, 1); }
 }
 
 void ChainView::poll()
@@ -183,7 +254,8 @@ void ChainView::poll()
     auto& e = rig.engine; inMeter.set (e.inputPeak, e.inputClipped.exchange (false)); const bool lim = e.outputLimited.exchange (false); outL.set (e.outputPeakL, lim); outR.set (e.outputPeakR, lim);
     std::vector<float> now { (float) e.inputChannel, e.outputMute ? 1.0f : 0.0f, e.inputEnabled ? 1.0f : 0.0f };
     for (auto& s : rig.slots()) { now.push_back (s.block->on ? 1.0f : 0.0f); for (size_t i = 0; i < s.type->params.size(); ++i) now.push_back (s.block->param[i]); }
-    if (now != seen) { seen = std::move (now); repaint(); }
+    bool changed = energise(); if (! calm()) for (auto& w : wires) if (w.level > 0.06f) { travel = std::fmod (travel + 6.5f, 104.0f); changed = true; break; }
+    if (now != seen) { seen = std::move (now); changed = true; } if (changed) repaint();
 }
 
 void ChainView::mouseMove (const MouseEvent& e)
@@ -191,7 +263,7 @@ void ChainView::mouseMove (const MouseEvent& e)
     const int at = tileAt (e.position); int gap = -1, free = -1;
     if (at < 0) for (int i = 0; i < (int) spare.size(); ++i) if (spare[(size_t) i].contains (e.position)) free = i;
     if (at < 0 && free < 0 && viewport.contains (e.position)) { const int near = gapNear (e.position); const auto& q = gaps[(size_t) near]; if (std::abs (q.at.x - e.position.x) < 22 && std::abs (q.at.y - e.position.y) < 50) gap = near; }
-    if (gap != hoverGap || free != hoverSpare) { hoverGap = gap; hoverSpare = free; repaint(); }
+    if (gap != hoverGap || free != hoverSpare || at != hoverTile) { hoverGap = gap; hoverSpare = free; hoverTile = at; repaint(); }
     tip = at >= 0 && rig.find (tiles[(size_t) at].uid) != nullptr ? u8 (rig.find (tiles[(size_t) at].uid)->type->name) + u8 (": clic para editar, arrastra para mover") : gap >= 0 || free >= 0 ? u8 ("Agregar un bloque aquí") : String();
     setMouseCursor (at >= 0 || gap >= 0 || free >= 0 || inBox.contains (e.position) || outBox.contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
