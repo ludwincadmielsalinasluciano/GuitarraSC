@@ -35,7 +35,7 @@ void Browser::refresh()
             Row r; r.text = e.name; r.detail = String (i); r.index = i; rows.push_back (r);
         }
     }
-    else if (tab == tabBlocks) { for (auto& t : blockTypes()) if (match (u8 (t.name))) { Row r; r.text = u8 (t.name); r.dot = enamel (t).brighter (0.2f); r.drag = "tipo:" + u8 (t.id); r.detail = {}; rows.push_back (r); } }
+    else if (tab == tabBlocks) { for (auto& t : blockTypes()) if (t.role != Role::join && match (t.role == Role::split ? "Dos caminos" : u8 (t.name))) { Row r; r.text = t.role == Role::split ? "Dos caminos" : u8 (t.name); r.dot = enamel (t).brighter (0.2f); r.drag = "tipo:" + u8 (t.id); r.detail = {}; rows.push_back (r); } }
     else
     {
         const auto kind = tab == tabNam ? FileKind::nam : FileKind::ir; String last;

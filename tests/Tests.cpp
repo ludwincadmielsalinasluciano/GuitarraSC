@@ -4,6 +4,7 @@
 #include "Measure.h"
 #include "NamTests.h"
 #include "PresetTests.h"
+#include "RouteTests.h"
 #include <cstdlib>
 #include <new>
 
@@ -26,7 +27,7 @@ int main (int argc, char** argv)
     const juce::ScopedJuceInitialiser_GUI juceReady;
     const std::string group = argc > 1 ? argv[1] : "todo";
     if (group == "medir") { measure(); return 0; }
-    const std::vector<std::pair<std::string, void (*)()>> groups { { "dsp", dspTests }, { "bloques", blockTests }, { "nam", namTests }, { "motor", engineTests }, { "presets", presetTests } };
+    const std::vector<std::pair<std::string, void (*)()>> groups { { "dsp", dspTests }, { "bloques", blockTests }, { "nam", namTests }, { "motor", engineTests }, { "presets", presetTests }, { "caminos", pathTests }, { "nuevos", newBlockTests }, { "pedalera", boardTests } };
     for (auto& [name, fn] : groups)
         if (group == "todo" || group == name) { std::printf ("%s\n", name.c_str()); std::fflush (stdout); fn(); }
     std::printf ("%d comprobaciones, %d fallos\n", kit::checks, kit::failures);

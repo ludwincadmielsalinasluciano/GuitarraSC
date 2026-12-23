@@ -111,14 +111,16 @@ class Tremolo final : public Block
 public:
     using Block::Block;
 private:
-    enum { pShape, pRate, pDepth, pSpread };
+    enum { pShape, pRate, pDepth, pSpread, pSync };
     void doPrepare() override {}
     void doReset() noexcept override { split[0].reset(); split[1].reset(); lfo.phase = 0; sm = { 1, 1 }; }
-    void update() noexcept override { lfo.set (v[pRate], sr); for (auto& f : split) f.set (750, sr); }
+    void update() noexcept override { for (auto& f : split) f.set (750, sr); }
     void process (Signal& s) noexcept override
     {
         const int shape = (int) v[pShape]; const float depth = v[pDepth] * 0.01f; const double spread = v[pSpread] / 360.0;
         const float slew = 1.0f - std::exp (-1.0f / (0.0018f * (float) sr));
+        const float beat = delayFigureMs ((int) v[pSync], shared != nullptr ? shared->bpm.load (std::memory_order_relaxed) : 120.0f);
+        lfo.set (beat > 0.0f ? 1000.0f / beat : v[pRate], sr);
         for (int i = 0; i < s.n; ++i)
         {
             lfo.advance();
@@ -141,6 +143,43 @@ private:
     }
     std::array<OnePole, 2> split; std::array<float, 2> sm { 1, 1 }; Lfo lfo;
 };
+
+// Altavoz giratorio: trompeta y tambor giran por separado frente a dos micrófonos. Al cambiar de velocidad tardan en alcanzarla.
+class Rotary final : public Block
+{
+public:
+    using Block::Block;
+private:
+    enum { pSpeed, pInertia, pBalance, pDepth, pDrive, pMix };
+    float warmUpMs() const noexcept override { return 5.0f; }
+    static float hornHz (int s) noexcept { return std::array<float, 3> { 0.0f, 0.8f, 6.7f }[(size_t) std::clamp (s, 0, 2)]; }
+    static float drumHz (int s) noexcept { return std::array<float, 3> { 0.0f, 0.65f, 5.6f }[(size_t) std::clamp (s, 0, 2)]; }
+    void doPrepare() override { for (auto& l : line) l.prepare ((int) (sr * 0.008)); }
+    void doReset() noexcept override { for (auto& l : line) l.reset(); for (auto& f : low) f.reset(); for (auto& f : high) f.reset(); horn.phase = 0; drum.phase = 0.25; hornNow = hornHz ((int) v[pSpeed]); drumNow = drumHz ((int) v[pSpeed]); }
+    void update() noexcept override
+    { for (size_t i = 0; i < 2; ++i) { Biquad l, h; l.lowpass (800, 0.7071, sr); h.highpass (800, 0.7071, sr); l.z1 = low[i].z1; l.z2 = low[i].z2; h.z1 = high[i].z1; h.z2 = high[i].z2; low[i] = l; high[i] = h; } }
+    void process (Signal& s) noexcept override
+    {
+        s.toMono();
+        const int speed = (int) v[pSpeed]; const float slow = 0.25f + 0.35f * v[pInertia], ms = (float) sr * 0.001f, depth = v[pDepth] * 0.1f, mix = v[pMix] * 0.01f;
+        const float a = 1.0f - std::exp (-(float) s.n / (slow * 0.35f * (float) sr)), b = 1.0f - std::exp (-(float) s.n / (slow * (float) sr));
+        hornNow += a * (hornHz (speed) - hornNow); drumNow += b * (drumHz (speed) - drumNow); horn.set (hornNow, sr); drum.set (drumNow, sr);
+        const float up = std::min (1.0f, v[pBalance] * 0.02f), down = std::min (1.0f, 2.0f - v[pBalance] * 0.02f), drive = 1.0f + v[pDrive] * 0.7f, trim = 1.0f / std::sqrt (drive);
+        for (int i = 0; i < s.n; ++i)
+        {
+            horn.advance(); drum.advance(); const float x = s.L[i], hot = drive > 1.001f ? fastTanh (x * drive) * trim : x;
+            line[0].push (high[1] (high[0] (hot))); line[1].push (low[1] (low[0] (hot)));
+            const auto mic = [&] (double at)
+            {
+                const float h = horn.sine (at), d = drum.sine (at);         // 1 = apunta al micrófono: más cerca y más fuerte
+                return up * line[0].read ((1.6f - 0.62f * depth * h) * ms) * (1.0f - 0.42f * depth * (1.0f - h)) + down * line[1].read ((1.6f - 0.25f * depth * d) * ms) * (1.0f - 0.22f * depth * (1.0f - d));
+            };
+            s.L[i] = lerp (x, 1.25f * mic (0.0), mix); s.R[i] = lerp (x, 1.25f * mic (0.42), mix);
+        }
+        s.stereo = true;
+    }
+    std::array<DelayLine, 2> line; std::array<Biquad, 2> low, high; Lfo horn, drum; float hornNow = 0, drumNow = 0;
+};
 } // namespace
 
 std::vector<BlockType> modulationBlocks()
@@ -157,7 +196,10 @@ std::vector<BlockType> modulationBlocks()
             { "realimentacion", "Realimentación", 0, 100, 30, Unit::percent }, { "mezcla", "Mezcla", 0, 100, 100, Unit::percent } }, maker<Phaser>() },
         { "tremolo", "Trémolo", "Trem", "Volumen que sube y baja. Armónico alterna graves y agudos.", Group::modulation, FileKind::none,
           { { "forma", "Forma", 0, 2, 0, Unit::choice, 0, { "Suave", "Cuadrada", "Armónico" } }, { "velocidad", "Velocidad", 0.5f, 14, 4.5f, Unit::hz, 4.5f },
-            { "profundidad", "Profundidad", 0, 100, 55, Unit::percent }, { "estereo", "Estéreo", 0, 180, 0, Unit::degrees } }, maker<Tremolo>() },
+            { "profundidad", "Profundidad", 0, 100, 55, Unit::percent }, { "estereo", "Estéreo", 0, 180, 0, Unit::degrees }, { "figura", "Figura", 0, 7, 0, Unit::choice, 0, figureNames() } }, maker<Tremolo>() },
+        { "rotatorio", "Altavoz giratorio", "Giro", "Trompeta y tambor que giran. Al pisarlo cambia entre lento y rápido.", Group::modulation, FileKind::none,
+          { { "velocidad", "Velocidad", 0, 2, 1, Unit::choice, 0, { "Freno", "Lento", "Rápido" }, true }, { "inercia", "Inercia", 0, 10, 4 }, { "equilibrio", "Tambor / trompeta", 0, 100, 50, Unit::percent },
+            { "profundidad", "Profundidad", 0, 10, 7 }, { "saturacion", "Saturación", 0, 10, 2 }, { "mezcla", "Mezcla", 0, 100, 100, Unit::percent } }, maker<Rotary>(), Role::normal, "velocidad", 1, 2 },
     };
 }
 } // namespace gsc

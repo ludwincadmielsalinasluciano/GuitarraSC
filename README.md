@@ -6,15 +6,19 @@ Procesador de guitarra y bajo para Windows. Carga capturas de [Neural Amp Modele
 
 ## Qué hace
 
-- **Cadena libre.** Hasta 14 bloques en cualquier orden: compresor, boost, overdrive, distorsión, fuzz, wah, amplificador, cabina, ecualizador, chorus, flanger, phaser, trémolo, delay, reverb, volumen y transpositor.
+- **Cadena libre.** Hasta 20 bloques en cualquier orden: compresor, boost, overdrive, distorsión, fuzz, wah, amplificador, cabina, ecualizador, igualador, chorus, flanger, phaser, trémolo, altavoz giratorio, delay, reverb, sostener, volumen y transpositor.
+- **Dos caminos en paralelo.** Dos amplis a la vez, uno a cada lado, o los graves limpios y los agudos con distorsión.
+- **Igualador.** Acerca tu tono al de una grabación: le das un WAV, FLAC o MP3, tocas 15 segundos y corrige la diferencia de graves, medios y agudos. No copia la distorsión ni el ambiente del original.
+- **Sostener.** Pisas y el acorde se queda sonando como colchón mientras tocas encima.
 - **Capturas NAM** A1 y A2, con volumen igualado y calibración de entrada. Se adaptan a la frecuencia de tu interfaz.
 - **Cabinas** incluidas o tus propias IR en WAV, AIFF o FLAC.
-- **12 presets de fábrica** que suenan sin descargar nada.
-- **Cuatro escenas por preset.** Cada una recuerda qué bloques suenan y sus valores. Al cambiar, el delay y la reverb terminan su cola.
+- **16 presets de fábrica** que suenan sin descargar nada.
+- **Ocho escenas con nombre por preset** (Verso, Coro, Puente…). Cada una recuerda qué bloques suenan y sus valores. Al cambiar, el delay y la reverb terminan su cola.
+- **Pedalera de ocho pulsadores con tres modos:** Pedales, Escenas y Presets.
 - **Afinador, tempo por toques, grabación a WAV** y puerta de ruido.
-- **MIDI.** Program Change elige el preset. Con clic derecho en una perilla la asignas a un pedal.
+- **MIDI.** Aprende CC, notas y cambios de programa. Con clic derecho en una perilla la asignas a un pedal; los pulsadores se enseñan en **Audio**.
 
-![Vista Escenario](docs/escenario.png)
+![Vista Escenario en modo Pedales](docs/escenario.png)
 
 ## Primer uso
 
@@ -27,7 +31,11 @@ Para usar capturas, pulsa **TONE3000** en la pestaña NAM, descarga archivos `.n
 
 | Atajo | Acción |
 |---|---|
-| 1 a 4 | Escena A a D |
+| 1 a 8 | Escena A a H. En el Escenario, pulsadores 1 a 8 |
+| M (en el Escenario) | Cambiar entre Pedales, Escenas y Presets |
+| Alt+← / Alt+→ | Mover el bloque elegido, también dentro y fuera de los caminos |
+| Alt+↑ / Alt+↓ | Pasar el bloque al camino A o B |
+| Clic derecho en una escena | Ponerle nombre, copiarla o vaciarla |
 | Re Pág / Av Pág | Preset anterior / siguiente |
 | T | Afinador |
 | F11 | Vista Escenario |
@@ -35,7 +43,33 @@ Para usar capturas, pulsa **TONE3000** en la pestaña NAM, descarga archivos `.n
 | Doble clic en una perilla | Volver al valor inicial |
 | Doble clic en un número | Escribir el valor |
 
-Tus archivos quedan en `Documentos/GuitarraSC`, en las carpetas `Presets`, `NAM`, `IR` y `Grabaciones`.
+Tus archivos quedan en `Documentos/GuitarraSC`, en las carpetas `Presets`, `NAM`, `IR`, `Referencias` y `Grabaciones`.
+
+### Dos caminos
+
+Clic derecho en un ampli y **Poner una copia en paralelo**, o pulsa **+** en un hueco y elige **Dos caminos en paralelo**. Arrastra bloques a la fila A o B. En **Unir** ajustas nivel y panorama de cada camino; en **Separar** decides si cada uno lleva todo, una banda o un lado.
+
+![Dos amplis en estéreo](docs/caminos.png)
+
+### Igualador
+
+1. Agrega el bloque **Igualador**: al principio de la cadena para imitar otra guitarra, al final para acercarte a un disco.
+2. Con el bloque abierto, arrastra una grabación a la ventana. Funciona mejor un trozo con la guitarra sola.
+3. Enciende **Medir mi sonido** y toca algo parecido durante 15 segundos. Ajusta **Cantidad** a tu gusto y guarda el preset.
+
+![Igualador](docs/igualador.png)
+
+### Pedalera MIDI
+
+En **Audio** pulsa **Pulsador 1** y pisa el primer pedal; repite con los demás y con **Cambiar de modo**. En el Escenario:
+
+| Modo | Qué hace cada pulsador |
+|---|---|
+| Pedales | Enciende o apaga su bloque. En Sostener retiene el acorde y en el altavoz giratorio cambia de lento a rápido |
+| Escenas | Elige la escena A a H |
+| Presets | Elige un preset del banco de ocho en el que estás |
+
+Con clic derecho en un bloque eliges su pulsador, y si debe sonar **igual en todas las escenas**. Sostener e Igualador vienen así.
 
 ## Compilar
 
@@ -53,7 +87,7 @@ El resultado es `build\GuitarraSC.exe` y `build\GuitarraSC.vst3`. Con `.\build.p
 
 ### Pruebas
 
-`ctest --test-dir build --parallel 4` ejecuta siete grupos en unos segundos:
+`ctest --test-dir build --parallel 4` ejecuta diez grupos en unos segundos:
 
 | Grupo | Qué comprueba |
 |---|---|
@@ -61,6 +95,9 @@ El resultado es `build\GuitarraSC.exe` y `build\GuitarraSC.vst3`. Con `.\build.p
 | nam | Modelos de ejemplo A1 y A2, volumen y cambio de frecuencia |
 | motor | Cero reservas de memoria en el hilo de audio, colas, afinador y grabación |
 | presets | Guardar, abrir, escenas, MIDI y archivos dañados |
+| caminos | Suma plana del cruce, panorama, colas y cero reservas de memoria con dos caminos |
+| nuevos | Sostener estable, velocidad del giratorio, trémolo al tempo y precisión del Igualador |
+| pedalera | Ocho escenas, modos de los pulsadores, MIDI por nota y PC, y presets de la 0.1 |
 | interfaz | Dibuja las pantallas en `build/capturas` |
 | vst3 | Carga el plugin como un DAW, automatiza, guarda su estado y abre su ventana |
 

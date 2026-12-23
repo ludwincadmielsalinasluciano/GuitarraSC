@@ -18,10 +18,12 @@ bool isCapture (const BlockType& t) { return t.file == FileKind::nam; }
 Colour printOn (Colour body) { return body.getPerceivedBrightness() > 0.55f ? Colour (0xff1c1a17) : colours::ivory; }
 }
 
-float DeviceArt::width (const BlockType& t, float h) { return isHead (t) ? h * 0.98f : isCab (t) ? h * 0.86f : isCapture (t) ? h * 0.80f : h * 0.60f; }
+float DeviceArt::width (const BlockType& t, float h) { return t.role != Role::normal ? std::max (30.0f, h * 0.22f) : isHead (t) ? h * 0.98f : isCab (t) ? h * 0.86f : isCapture (t) ? h * 0.80f : h * 0.60f; }
 
 Rectangle<float> DeviceArt::footswitch (Rectangle<float> r, const BlockType& t)
 {
+    if (t.role == Role::split) return {};
+    if (t.role == Role::join) return r.withTop (r.getBottom() - r.getWidth() * 0.9f);
     if (isHead (t) || isCapture (t)) return Rectangle<float> (r.getWidth() * 0.2f, r.getWidth() * 0.2f).withCentre ({ r.getRight() - r.getWidth() * 0.13f, r.getY() + r.getHeight() * (isHead (t) ? 0.36f : 0.15f) });
     if (isCab (t)) return Rectangle<float> (r.getWidth() * 0.22f, r.getWidth() * 0.22f).withCentre ({ r.getRight() - r.getWidth() * 0.13f, r.getY() + r.getWidth() * 0.13f });
     return Rectangle<float> (r.getWidth() * 0.5f, r.getWidth() * 0.5f).withCentre ({ r.getCentreX(), r.getBottom() - r.getHeight() * 0.17f });
@@ -54,6 +56,18 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
 
     g.setColour (Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (r.translated (0, h * 0.025f).expanded (1.5f, 1), corner + 1);
     if (selected) { g.setColour (colours::lamp); g.fillRoundedRectangle (r.expanded (3), corner + 3); g.setColour (colours::deck); g.fillRoundedRectangle (r.expanded (1), corner + 1); }
+
+    if (t.role != Role::normal)
+    {
+        // Cajita de conexiones: dibuja cómo se abre o se cierra la señal.
+        g.setGradientFill (ColourGradient (body.brighter (0.18f), r.getX(), r.getY(), body.darker (0.25f), r.getX(), r.getBottom(), false)); g.fillRoundedRectangle (r, 5);
+        g.setColour (Colours::white.withAlpha (0.18f)); g.drawRoundedRectangle (r.reduced (0.5f), 5, 1);
+        const auto c = r.withTrimmedBottom (t.role == Role::join ? w * 0.8f : 0.0f).getCentre(); const float a = w * 0.30f, d = (t.role == Role::split ? 1.0f : -1.0f); Path p;
+        p.startNewSubPath (c.x - a * d, c.y); p.lineTo (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y - a * 1.2f); p.startNewSubPath (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y + a * 1.2f);
+        g.setColour (ink); g.strokePath (p, PathStrokeType (2.4f, PathStrokeType::curved, PathStrokeType::rounded));
+        if (t.role == Role::join) lampLight (g, { r.getCentreX(), r.getBottom() - w * 0.42f }, std::max (2.6f, w * 0.09f), on, colours::lamp);
+        return;
+    }
 
     if (isHead (t) || isCab (t))
     {
@@ -113,7 +127,7 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
     std::vector<int> knobs; for (size_t i = 0; i < t.params.size() && knobs.size() < 4; ++i) if (! t.params[i].stepped()) knobs.push_back ((int) i);
     const bool dark = enamel (t).getPerceivedBrightness() > 0.5f; const auto cap = Colour (dark ? 0xff25231f : 0xff17181b);
     const auto top = r.reduced (w * 0.09f, 0).withTrimmedTop (h * 0.05f).withHeight (h * 0.40f);
-    if (std::strcmp (t.id, "eq") == 0)
+    if (std::strcmp (t.id, "eq") == 0 || std::strcmp (t.id, "igualar") == 0)
     {
         g.setColour (Colours::black.withAlpha (0.4f)); g.fillRoundedRectangle (top, 3);
         std::vector<float> hz, gain; for (int i = 0; i < 40; ++i) hz.push_back (30.0f * std::pow (600.0f, (float) i / 39)); b.response (hz, gain);
@@ -135,6 +149,7 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
     g.setColour (Colours::black.withAlpha (0.35f)); g.fillEllipse (metal.expanded (sw * 0.16f));
     g.setGradientFill (ColourGradient (Colour (0xffe2e4e6), metal.getX(), metal.getY(), Colour (0xff7c8187), metal.getRight(), metal.getBottom(), false)); g.fillEllipse (metal);
     g.setColour (Colours::black.withAlpha (0.25f)); g.drawEllipse (metal.reduced (sw * 0.17f), 1);
-    lampLight (g, { r.getCentreX(), r.getY() + h * 0.675f }, std::max (2.3f, w * 0.042f), on);
+    const int hold = t.stompParam(); if (hold >= 0) lampLight (g, { r.getCentreX() + w * 0.16f, r.getY() + h * 0.675f }, std::max (2.3f, w * 0.042f), on && value (hold) == t.held, Colour (0xffe9f6ff));
+    lampLight (g, { r.getCentreX() - (hold >= 0 ? w * 0.16f : 0.0f), r.getY() + h * 0.675f }, std::max (2.3f, w * 0.042f), on);
 }
 } // namespace gsc

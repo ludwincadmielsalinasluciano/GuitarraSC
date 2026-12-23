@@ -7,11 +7,11 @@ namespace gsc
 // Lo que se está editando abajo: un bloque, la entrada, la salida o nada.
 struct Selection { enum class Kind { none, input, block, output } kind = Kind::none; std::uint32_t uid = 0; bool operator== (const Selection&) const = default; };
 
-void showAddMenu (juce::Component& near, Rig&, int position, std::function<void (std::uint32_t)> added);
+void showAddMenu (juce::Component& near, Rig&, int position, bool lower, std::function<void (std::uint32_t)> added);
 juce::PopupMenu blockMenu (Rig&, std::uint32_t uid, std::function<void (std::uint32_t)> select);
 void addMidiItems (juce::PopupMenu&, Rig&, std::uint32_t uid, int param);
 
-// La pedalera: entrada, bloques en orden y salida sobre los rieles.
+// La pedalera: entrada, bloques en orden y salida sobre los rieles. Entre separar y unir hay dos filas, A y B.
 class ChainView final : public juce::Component, public juce::SettableTooltipClient, public juce::DragAndDropTarget
 {
 public:
@@ -35,22 +35,25 @@ public:
     juce::String getTooltip() override { return tip; }
 
     bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.isString(); }
-    void itemDragMove (const SourceDetails& d) override { dropAt = gapNear (d.localPosition.toFloat().x); repaint(); }
+    void itemDragMove (const SourceDetails& d) override { dropAt = gapNear (d.localPosition.toFloat()); repaint(); }
     void itemDragExit (const SourceDetails&) override { dropAt = -1; repaint(); }
     void itemDropped (const SourceDetails&) override;
     void dropFiles (const juce::Array<juce::File>&, juce::Point<int>);
+    FileKind kindAt (juce::Point<int>) const;           // qué archivos usa el bloque que hay ahí
 
 private:
     struct Tile { std::uint32_t uid; juce::Rectangle<float> box; };
+    struct Gap { juce::Point<float> at; int index; bool lower, lane; };         // hueco donde se puede soltar: posición en la cadena y camino
+    struct Fork { juce::Rectangle<float> split, join; float top, bottom; std::vector<juce::Rectangle<float>> a, b; };
     void layout();
-    int gapNear (float x) const;
-    float gapX (int gap) const;
+    float place (float scale, float x);
+    int gapNear (juce::Point<float>) const;
     int tileAt (juce::Point<float>) const;
     void change (Selection);
     void setScroll (float);
 
     Rig& rig;
-    std::vector<Tile> tiles;
+    std::vector<Tile> tiles; std::vector<Gap> gaps; std::vector<Fork> forks;
     juce::Rectangle<float> inBox, outBox, viewport;
     Selection selection;
     Meter inMeter, outL, outR;

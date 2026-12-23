@@ -31,7 +31,7 @@ void ParamKnob::resized()
 void ParamKnob::paint (Graphics& g)
 {
     g.setColour (ink); g.setFont (label (14.0f, true)); g.drawFittedText (u8 (info.name), getLocalBounds().removeFromTop (18), Justification::centred, 1, 0.7f);
-    if (shownCc >= 0) { g.setColour (ink.withAlpha (0.75f)); g.setFont (label (11.0f)); g.drawText ("CC " + String (shownCc), dial.getBounds().withTop (dial.getBottom() - 13), Justification::centred); }
+    if (shownCc >= 0) { g.setColour (ink.withAlpha (0.75f)); g.setFont (label (11.0f)); g.drawText (Rig::midiName (shownCc), dial.getBounds().withTop (dial.getBottom() - 13), Justification::centred); }
 }
 void ParamKnob::poll()
 {

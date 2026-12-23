@@ -22,7 +22,7 @@ private:
     juce::Point<float> position (const Node&) const;
     int nodeAt (juce::Point<float>) const;
     int id (const char*) const;
-    Rig& rig; std::uint32_t uid; bool editable; int active = -1; float range = 18;
+    Rig& rig; std::uint32_t uid; bool editable, centred = false; int active = -1; float range = 18; Spectra spectra;
     std::vector<float> hz, gain, seen;
 };
 
@@ -50,7 +50,8 @@ private:
 
     Rig& rig; const bool standalone; Selection selection;
     juce::String title, subtitle, fileLine, warning; juce::Colour face, ink, cap;
-    juce::Rectangle<int> plate; bool amp = false;
+    juce::Rectangle<int> plate; bool amp = false, status = false; Role role = Role::normal;
+    juce::String powerText (bool on) const { return role == Role::join ? (on ? "A y B" : "Solo A") : on ? "Encendido" : "Apagado"; }
     juce::OwnedArray<ParamKnob> knobs; juce::OwnedArray<ChoiceRow> choices; juce::OwnedArray<Switch> switches; juce::OwnedArray<BarButton> buttons;
     std::unique_ptr<CurveView> curve; std::unique_ptr<BarButton> power, remove, copy, filePick, filePrev, fileNext;
     std::unique_ptr<Meter> reduction; std::shared_ptr<Block> shownBlock; std::unique_ptr<juce::FileChooser> chooser;

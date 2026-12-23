@@ -40,11 +40,12 @@ class Volume final : public Block
 public:
     using Block::Block;
 private:
-    enum { pPosition, pMin, pSwell };
+    enum { pPosition, pMin, pSwell, pCurve };
     float target() const noexcept
     {
         const float t = v[pPosition] * 0.01f, low = v[pMin] <= -59.5f ? 0.0f : dbToGain (v[pMin]);
-        return low + (1.0f - low) * std::pow (t, 2.2f);
+        static constexpr float shape[] { 2.2f, 1.0f, 4.0f, 0.55f };
+        return low + (1.0f - low) * std::pow (t, shape[(size_t) std::clamp ((int) v[pCurve], 0, 3)]);
     }
     void doPrepare() override {}
     void doReset() noexcept override { gain.snap (target()); env.reset(); swell = v[pSwell] < 1.0f ? 1.0f : 0.0f; }
@@ -151,7 +152,8 @@ std::vector<BlockType> toneBlocks()
             { "liberacion", "Liberación", 20, 1000, 180, Unit::ms, 180 }, { "nivel", "Nivel", -12, 24, 5, Unit::dB }, { "mezcla", "Mezcla", 0, 100, 100, Unit::percent } },
           maker<Compressor>() },
         { "volumen", "Volumen", "Vol", "Pedal de volumen. Con Entrada gradual, cada nota aparece sin ataque.", Group::dynamics, FileKind::none,
-          { { "posicion", "Posición", 0, 100, 100, Unit::percent }, { "minimo", "Mínimo", -60, -6, -60, Unit::dB }, { "gradual", "Entrada gradual", 0, 2000, 0, Unit::ms, 400 } },
+          { { "posicion", "Posición", 0, 100, 100, Unit::percent }, { "minimo", "Mínimo", -60, -6, -60, Unit::dB }, { "gradual", "Entrada gradual", 0, 2000, 0, Unit::ms, 400 },
+            { "respuesta", "Respuesta del pedal", 0, 3, 0, Unit::choice, 0, { "Natural", "Lineal", "Sube tarde", "Sube pronto" } } },
           maker<Volume>() },
         { "wah", "Wah", "Wah", "Filtro resonante para pedal de expresión o automático según el ataque.", Group::tone, FileKind::none,
           { { "modo", "Modo", 0, 1, 0, Unit::choice, 0, { "Pedal", "Automático" } }, { "posicion", "Posición", 0, 100, 45, Unit::percent },

@@ -35,7 +35,7 @@ inline void presetTests()
         r.loadJson (r.presets()[0].factoryJson, true); const auto amp = r.slots()[1].uid; const auto cc = [&] (int c, int v) { r.midiIn (juce::MidiMessage::controllerEvent (1, c, v)); r.flushMidi(); };
         r.learn (amp, 1, MidiMap::Kind::value); cc (11, 64); check (r.mapping (amp, 1) != nullptr && r.mapping (amp, 1)->cc == 11, "aprende el CC 11"); cc (11, 127); check (r.find (amp)->block->param[1] == 10.0f, "CC al máximo"); cc (11, 0); check (r.find (amp)->block->param[1] == 0.0f, "CC al mínimo");
         r.learn (amp, -1, MidiMap::Kind::press); cc (20, 127); cc (20, 0); cc (20, 127); check (! r.find (amp)->block->on, "pulsador apaga"); cc (20, 0); check (! r.find (amp)->block->on, "soltar no cambia"); cc (20, 127); check (r.find (amp)->block->on, "pulsador enciende");
-        r.learn (GlobalAction::sceneB); cc (30, 127); cc (30, 0); cc (30, 127); check (r.scene() == 1, "acción global cambia de escena");
+        r.learn (GlobalAction::foot2); cc (30, 127); cc (30, 0); cc (30, 127); check (r.scene() == 1, "acción global cambia de escena");
         // Guardar, listar, volver a cargar con el MIDI incluido y borrar.
         check (! r.save(), "un preset de fábrica no se sobrescribe"); check (r.saveAs (juce::String::fromUTF8 ("Mi señal ñ/1"), "Pruebas") && ! r.isModified(), "guarda con acentos y barra"); const auto saved = r.currentIndex(); check (saved >= 0 && ! r.presets()[(size_t) saved].isFactory(), "queda en la lista");
         r.midiIn (juce::MidiMessage::programChange (1, saved + 1)); r.flushMidi(); check (waitFor ([&] { return ! r.isLoading() && r.name() != juce::String::fromUTF8 ("Mi señal ñ/1"); }), "Program Change cambia de preset");

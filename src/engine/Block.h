@@ -6,11 +6,12 @@
 
 namespace gsc
 {
-constexpr int kMaxParams = 16, kMaxBlocks = 14, kScenes = 4, kMaxBlockSize = 512;
+constexpr int kMaxParams = 16, kMaxBlocks = 20, kScenes = 8, kMaxBlockSize = 512;
 
-enum class Unit { ten, percent, dB, hz, ms, seconds, semitones, cents, ratio, degrees, choice, toggle, dBu };
-enum class Group { dynamics, gain, amp, cab, tone, modulation, time, pitch };
-enum class FileKind { none, nam, ir };
+enum class Unit { ten, percent, dB, hz, ms, seconds, semitones, cents, ratio, degrees, choice, toggle, dBu, pan };
+enum class Group { dynamics, gain, amp, cab, tone, modulation, time, pitch, routing };
+enum class FileKind { none, nam, ir, reference };
+enum class Role { normal, split, join };     // separar y unir abren y cierran dos caminos en paralelo
 
 struct ParamInfo
 {
@@ -20,6 +21,7 @@ struct ParamInfo
     Unit unit = Unit::ten;
     float centre = 0.0f;                    // valor a mitad de recorrido; 0 = lineal
     std::vector<const char*> choices {};
+    bool live = false;                      // elección que el bloque cambia sin silenciarse un instante
     bool stepped() const noexcept { return unit == Unit::choice || unit == Unit::toggle; }
 };
 
@@ -34,7 +36,11 @@ struct BlockType
     FileKind file;
     std::vector<ParamInfo> params;
     std::function<std::shared_ptr<Block> (const BlockType&)> create;
+    Role role = Role::normal;
+    const char* stomp = nullptr;            // control que mueve el pedal al pisarlo, entre `rest` y `held`; si no hay, enciende y apaga
+    float rest = 0, held = 1;
     int indexOf (const char* paramId) const noexcept;
+    int stompParam() const noexcept { return stomp != nullptr ? indexOf (stomp) : -1; }
 };
 
 const std::vector<BlockType>& blockTypes();
@@ -59,6 +65,9 @@ struct FileInfo
     bool loaded = false, includesCab = false, calibrated = false;
 };
 
+// Espectros por bandas que el bloque quiere enseñar, en dB.
+struct Spectra { std::vector<float> hz, mine, reference; };
+
 struct Shared { std::atomic<float> bpm { 120.0f }; };
 
 class Block
@@ -80,6 +89,12 @@ public:
     virtual bool load (const std::filesystem::path&, std::string& error) { error = "Este bloque no usa archivos"; return false; }
     // Respuesta en frecuencia para dibujarla (lineal). Devuelve falso si el bloque no la ofrece.
     virtual bool response (const std::vector<float>& hz, std::vector<float>& gain) const { (void) hz; (void) gain; return false; }
+    virtual bool spectra (Spectra&) const { return false; }
+    // Lo que el bloque aprende tocando y debe guardarse con el preset, aparte de sus controles.
+    virtual std::vector<float> memory() const { return {}; }
+    virtual void restore (const std::vector<float>&) {}
+    virtual std::string status() const { return {}; }       // frase para el panel; vacía si no hay nada que contar
+    bool engaged() const noexcept { const int i = type.stompParam(); return on.load (std::memory_order_relaxed) && (i < 0 || param[(size_t) i].load (std::memory_order_relaxed) == type.held); }     // luz del pulsador
     FileInfo file;
     double sampleRate() const noexcept { return sr; }
 
@@ -87,6 +102,7 @@ public:
     void run (Signal&) noexcept;
     void reset() noexcept;
     virtual bool hasTail() const noexcept { return false; }
+    void setSide (Signal& other) noexcept { sideL = other.L; sideR = other.R; sideStereo = other.stereo; }     // segundo camino, antes de cada run()
     void setFeed (bool shouldFeed) noexcept { feedAllowed = shouldFeed; }
     bool isAsleep() const noexcept { return asleep; }
 
@@ -101,6 +117,7 @@ protected:
     std::array<float, kMaxParams> v {};     // valores suavizados que usa process()
     float feed = 1.0f;                      // solo bloques con cola: cuánto de la entrada alimenta el efecto
     float wetPeak = 0.0f;                   // solo bloques con cola: nivel del efecto sin la señal directa
+    float* sideL = nullptr; float* sideR = nullptr; bool sideStereo = false;     // solo separar y unir; avanzan al procesar
     double sr = 48000.0;
     int maxBlock = kMaxBlockSize;
 

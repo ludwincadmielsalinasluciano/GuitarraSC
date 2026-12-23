@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(GuitarraSC VERSION 0.1.0 LANGUAGES C CXX)
+project(GuitarraSC VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,7 +33,7 @@ add_library(gsc_juce STATIC src/app/JuceModules.cpp)
 target_compile_definitions(gsc_juce PUBLIC
   JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ASIO=1 JUCE_WASAPI=1 JUCE_DIRECTSOUND=0
-  JUCE_USE_OGGVORBIS=0 JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0
+  JUCE_USE_OGGVORBIS=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_WINDOWS_MEDIA_FORMAT=0   # MP3 solo para las referencias del Igualador
   JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_REPORT_APP_USAGE=0
   JUCE_MODAL_LOOPS_PERMITTED=1)
 target_compile_options(gsc_juce PRIVATE -w)
@@ -101,7 +101,7 @@ target_compile_definitions(GuitarraSC_VST3 PRIVATE
   JucePlugin_ManufacturerWebsite="" JucePlugin_ManufacturerEmail=""
   JucePlugin_ManufacturerCode=0x53634175 JucePlugin_PluginCode=0x47746153 JucePlugin_VSTUniqueID=0x47746153
   JucePlugin_IsSynth=0 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0
-  JucePlugin_EditorRequiresKeyboardFocus=0 JucePlugin_Version=${PROJECT_VERSION} JucePlugin_VersionCode=0x000100
+  JucePlugin_EditorRequiresKeyboardFocus=0 JucePlugin_Version=${PROJECT_VERSION} JucePlugin_VersionCode=0x000200
   JucePlugin_VersionString="${PROJECT_VERSION}" JucePlugin_Vst3Category="Fx|Distortion|Guitar"
   JucePlugin_VSTNumMidiInputs=16 JucePlugin_VSTNumMidiOutputs=16)
 set_target_properties(GuitarraSC_VST3 PROPERTIES PREFIX "" OUTPUT_NAME "GuitarraSC" SUFFIX ".vst3"
@@ -118,7 +118,7 @@ if(MINGW)
   target_link_options(gsc_tests PRIVATE -Wl,--wrap=malloc -Wl,--wrap=realloc -Wl,--wrap=calloc -Wl,--wrap=_aligned_malloc)
   target_compile_definitions(gsc_tests PRIVATE GSC_WRAP_MALLOC)
 endif()
-foreach(group dsp bloques nam motor presets)
+foreach(group dsp bloques nam motor presets caminos nuevos pedalera)
   add_test(NAME ${group} COMMAND gsc_tests ${group})
 endforeach()
 add_test(NAME interfaz COMMAND GuitarraSC --capturas "${CMAKE_CURRENT_BINARY_DIR}/capturas")

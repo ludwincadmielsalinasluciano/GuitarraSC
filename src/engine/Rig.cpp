@@ -24,6 +24,32 @@ void apply (Block& b, const SceneState& s)
     for (size_t i = 0; i < b.type.params.size(); ++i) b.param[i] = s.values[i];
     b.on = s.on;
 }
+
+// Cada separar tiene su unir y no se anidan.
+bool routed (const std::vector<Slot>& c)
+{
+    bool open = false;
+    for (auto& s : c)
+    {
+        if (s.type->role == Role::split) { if (open) return false; open = true; }
+        if (s.type->role == Role::join) { if (! open) return false; open = false; }
+    }
+    return ! open;
+}
+// Orden único entre separar y unir: primero el camino A, después el B. Fuera de ahí no hay camino B.
+void tidy (std::vector<Slot>& c)
+{
+    for (size_t i = 0; i < c.size(); ++i)
+    {
+        c[i].lower = false; if (c[i].type->role != Role::split) continue;
+        size_t j = i + 1; while (j < c.size() && c[j].type->role != Role::join) ++j;
+        std::stable_partition (c.begin() + (long) i + 1, c.begin() + (long) j, [] (auto& s) { return ! s.lower; });
+        if (j < c.size()) c[j].lower = false; i = j;
+    }
+}
+// Un acorde sostenido o una medición no deben perderse al cambiar de escena.
+bool startsFixed (const BlockType& t) { return std::strcmp (t.id, "sostener") == 0 || std::strcmp (t.id, "igualar") == 0; }
+bool wantsFoot (const BlockType& t) { return t.group != Group::amp && t.group != Group::cab && t.role != Role::split; }
 } // namespace
 
 static juce::String dataOverride() { return juce::SystemStats::getEnvironmentVariable ("GUITARRASC_DATOS", {}); }
@@ -40,10 +66,11 @@ juce::PropertiesFile::Options settingsOptions (const juce::String& name)
 
 Rig::Rig (Engine& e, juce::File library, juce::PropertiesFile* settingsFile) : engine (e), root (std::move (library)), props (settingsFile)
 {
-    for (auto* sub : { "Presets", "NAM", "IR", "Grabaciones" }) root.getChildFile (sub).createDirectory();
+    for (auto* sub : { "Presets", "NAM", "IR", "Referencias", "Grabaciones" }) root.getChildFile (sub).createDirectory();
     actions.fill (-1);
     if (props != nullptr)
         for (size_t i = 0; i < actions.size(); ++i) actions[i] = props->getIntValue ("midi_accion_" + juce::String ((int) i), -1);
+    if (props != nullptr) feet = (FootMode) std::clamp (props->getIntValue ("modo_pedalera", (int) FootMode::scenes), 0, 2);
     reloadList();
     startTimer (10);
 }
@@ -115,6 +142,10 @@ Rig::Draft Rig::parse (const juce::String& json, double sr, const juce::File& ro
     d.level = std::clamp ((float) (double) j.getProperty ("volumen", 0.0), -40.0f, 12.0f);
     d.scene = std::clamp ((int) j.getProperty ("escena", 0), 0, kScenes - 1);
 
+    if (const auto* names = j.getProperty ("nombres_escena", {}).getArray())
+        for (int i = 0; i < std::min (kScenes, names->size()); ++i) d.sceneNames[(size_t) i] = names->getReference (i).toString().substring (0, 24);
+
+    bool feetGiven = false;
     std::vector<std::uint32_t> uids;                    // un bloque desconocido deja un hueco para no descolocar el MIDI
     if (const auto* blocks = j.getProperty ("bloques", {}).getArray())
         for (const auto& b : *blocks)
@@ -122,19 +153,22 @@ Rig::Draft Rig::parse (const juce::String& json, double sr, const juce::File& ro
             uids.push_back (0);
             const auto* type = findBlockType (b.getProperty ("tipo", "").toString().toStdString());
             if (type == nullptr || (int) d.slots.size() >= kMaxBlocks) continue;
-            Slot s; s.uid = nextUid++; s.type = type; s.file = b.getProperty ("archivo", "").toString();
+            Slot s; s.uid = nextUid++; s.type = type; s.file = b.getProperty ("archivo", "").toString(); s.lower = b.getProperty ("camino", "").toString() == "B"; s.fixed = (bool) b.getProperty ("fijo", startsFixed (*type));
+            if (b.hasProperty ("pulsador")) { feetGiven = true; const int foot = (int) b["pulsador"] - 1; if (juce::isPositiveAndBelow (foot, kFeet) && std::none_of (d.slots.begin(), d.slots.end(), [&] (auto& o) { return o.foot == foot; })) s.foot = foot; }
             uids.back() = s.uid;
             const auto file = s.file.isEmpty() ? juce::File() : juce::File::isAbsolutePath (s.file) ? juce::File (s.file) : root.getChildFile (s.file);
             s.block = build (*type, file, sr, shared, s.problem);
             s.block->uid = s.uid;
+            if (const auto* memory = b.getProperty ("memoria", {}).getArray()) { std::vector<float> m; for (auto& x : *memory) m.push_back ((float) (double) x); s.block->restore (m); }
 
             const auto base = snapshot (*s.block);
             const auto read = [&] (const juce::var& v)
             {
-                SceneState st = base; st.on = (bool) v.getProperty ("activo", true);
+                SceneState st = base; st.on = type->role == Role::split || (bool) v.getProperty ("activo", true);
                 const auto values = v.getProperty ("valores", {});
                 for (size_t i = 0; i < type->params.size(); ++i)
                     if (values.hasProperty (type->params[i].id)) st.values[i] = clampParam (type->params[i], (double) values[type->params[i].id]);
+                if (std::strcmp (type->id, "sostener") == 0) st.values[(size_t) type->stompParam()] = type->rest;      // el acorde retenido no se guarda: al cargar no habría nada que sostener
                 return st;
             };
             if (const auto* scenes = b.getProperty ("escenas", {}).getArray())
@@ -145,11 +179,14 @@ Rig::Draft Rig::parse (const juce::String& json, double sr, const juce::File& ro
             s.block->reset();
             d.slots.push_back (std::move (s));
         }
+    if (! routed (d.slots)) d.slots.erase (std::remove_if (d.slots.begin(), d.slots.end(), [] (auto& s) { return s.type->role != Role::normal; }), d.slots.end());
+    tidy (d.slots);
+    if (! feetGiven) { int next = 0; for (auto& s : d.slots) if (next < kFeet && wantsFoot (*s.type)) s.foot = next++; }
     if (const auto* midi = j.getProperty ("midi", {}).getArray())
         for (const auto& m : *midi)
         {
             const int at = m.getProperty ("bloque", -1), cc = m.getProperty ("cc", -1);
-            if (! juce::isPositiveAndBelow (at, (int) uids.size()) || uids[(size_t) at] == 0 || ! juce::isPositiveAndBelow (cc, 120)) continue;
+            if (! juce::isPositiveAndBelow (at, (int) uids.size()) || uids[(size_t) at] == 0 || ! juce::isPositiveAndBelow (cc, 384)) continue;
             MidiMap map; map.cc = cc; map.uid = uids[(size_t) at];
             const auto id = m.getProperty ("parametro", "").toString();
             for (auto& s : d.slots) if (s.uid == map.uid) map.param = id.isEmpty() ? -1 : s.type->indexOf (id.toRawUTF8());
@@ -209,7 +246,7 @@ void Rig::install (Draft&& d)
 {
     loading = false;
     chain = std::move (d.slots); maps = std::move (d.maps);
-    presetName = d.name; presetGroup = d.group; levelDb = d.level; sceneIndex = d.scene;
+    presetName = d.name; presetGroup = d.group; levelDb = d.level; sceneIndex = d.scene; sceneNames = d.sceneNames;
     engine.shared.bpm = d.bpm;
     for (auto& s : chain) if (std::abs (s.block->sampleRate() - engine.sampleRate()) > 0.5) s.block->prepare (engine.sampleRate(), kMaxBlockSize);
     modified = false;
@@ -222,7 +259,7 @@ void Rig::install (Draft&& d)
 void Rig::publish()
 {
     auto c = std::make_unique<Chain>();
-    for (auto& s : chain) c->blocks.push_back (s.block);
+    for (auto& s : chain) { c->blocks.push_back (s.block); c->lower.push_back (s.lower ? 1 : 0); }
     c->level = dbToGain (levelDb);
     engine.publish (std::move (c));
 }
@@ -239,10 +276,13 @@ juce::String Rig::toJson() const
     auto* o = object();
     o->setProperty ("formato", 1); o->setProperty ("nombre", presetName); o->setProperty ("grupo", presetGroup);
     o->setProperty ("bpm", std::round (bpm() * 10.0) / 10.0); o->setProperty ("volumen", std::round (levelDb * 100.0) / 100.0); o->setProperty ("escena", sceneIndex);
+    if (std::any_of (sceneNames.begin(), sceneNames.end(), [] (auto& n) { return n.isNotEmpty(); })) { juce::Array<juce::var> names; for (auto& n : sceneNames) names.add (n); o->setProperty ("nombres_escena", names); }
     juce::Array<juce::var> blocks;
     for (auto& s : chain)
     {
         auto* b = object(); b->setProperty ("tipo", u8 (s.type->id)); if (s.file.isNotEmpty()) b->setProperty ("archivo", s.file);
+        if (s.lower) b->setProperty ("camino", "B"); b->setProperty ("pulsador", s.foot + 1); if (s.fixed != startsFixed (*s.type)) b->setProperty ("fijo", s.fixed);
+        if (const auto memory = s.block->memory(); ! memory.empty()) { juce::Array<juce::var> m; for (float x : memory) m.add (std::round (x * 100.0) / 100.0); b->setProperty ("memoria", m); }
         juce::Array<juce::var> scenes;
         for (int i = 0; i < kScenes; ++i)
         {
@@ -321,47 +361,102 @@ Slot* Rig::find (std::uint32_t uid) noexcept { const int i = position (uid); ret
 
 void Rig::touch() { if (! modified) { modified = true; notify ([] (auto& l) { l.presetChanged(); }); } }
 
-std::uint32_t Rig::addBlock (const juce::String& typeId, int at, const juce::File& file)
+int Rig::freeFoot (const BlockType& t) const noexcept
 {
-    const auto* type = findBlockType (typeId.toStdString());
-    if (type == nullptr || ! canAdd()) return 0;
-    Slot s; s.uid = nextUid++; s.type = type;
-    s.block = build (*type, {}, engine.sampleRate(), &engine.shared, s.problem);
-    s.block->uid = s.uid;
-    for (int i = 0; i < kScenes; ++i) if (sceneUsed (i)) s.scenes[(size_t) i] = snapshot (*s.block);
-    const auto uid = s.uid;
-    chain.insert (chain.begin() + std::clamp (at, 0, (int) chain.size()), std::move (s));
+    if (wantsFoot (t)) for (int i = 0; i < kFeet; ++i) if (onFoot (i) == nullptr) return i;
+    return -1;
+}
+
+std::pair<int, int> Rig::section (int at) const noexcept
+{
+    int open = -1; for (int i = 0; i < std::min (at, (int) chain.size()); ++i) { if (chain[(size_t) i].type->role == Role::split) open = i; if (chain[(size_t) i].type->role == Role::join) open = -1; }
+    if (open >= 0) for (int i = at; i < (int) chain.size(); ++i) if (chain[(size_t) i].type->role == Role::join) return { open, i };
+    return { -1, -1 };
+}
+
+std::uint32_t Rig::addBlock (const juce::String& typeId, int at, const juce::File& file, bool lower)
+{
+    const auto* type = findBlockType (typeId.toStdString()); const bool pair = type != nullptr && type->role != Role::normal;
+    if (type == nullptr || ! canAdd (pair ? 2 : 1)) return 0;
+    at = std::clamp (at, 0, (int) chain.size());
+    if (pair && section (at).first >= 0) { notify ([] (auto& l) { l.rigMessage (u8 ("Dentro de un camino no se puede abrir otro")); }); return 0; }
+    std::uint32_t uid = 0;
+    const auto insert = [&] (const BlockType& t, int where)
+    {
+        Slot s; s.uid = nextUid++; s.type = &t; s.lower = lower; s.foot = freeFoot (t); s.fixed = startsFixed (t);
+        s.block = build (t, {}, engine.sampleRate(), &engine.shared, s.problem); s.block->uid = s.uid;
+        for (int i = 0; i < kScenes; ++i) if (sceneUsed (i)) s.scenes[(size_t) i] = snapshot (*s.block);
+        if (uid == 0) uid = s.uid;
+        chain.insert (chain.begin() + where, std::move (s));
+    };
+    if (pair) { insert (*findBlockType ("separar"), at); insert (*findBlockType ("unir"), at + 1); } else insert (*type, at);
+    tidy (chain);
     if (file != juce::File()) setFile (uid, file);
     publish(); touch();
     notify ([] (auto& l) { l.chainChanged(); });
     return uid;
 }
 
+std::uint32_t Rig::addInParallel (std::uint32_t uid)
+{
+    const int at = position (uid); if (at < 0 || ! canAdd (3) || section (at).first >= 0 || chain[(size_t) at].type->role != Role::normal) return 0;
+    if (addBlock ("separar", at) == 0) return 0;
+    moveBlock (uid, at + 1);                    // queda separar, bloque, unir
+    const auto copy = duplicateBlock (uid); if (copy != 0) moveBlock (copy, at + 2, true);
+    return copy;
+}
+
 void Rig::removeBlock (std::uint32_t uid)
 {
     const int at = position (uid); if (at < 0) return;
-    chain.erase (chain.begin() + at);
-    maps.erase (std::remove_if (maps.begin(), maps.end(), [&] (auto& m) { return m.uid == uid; }), maps.end());
-    publish(); touch();
+    std::vector<std::uint32_t> gone { uid };
+    if (const auto role = chain[(size_t) at].type->role; role != Role::normal)       // separar y unir se van juntos; lo de dentro se queda en fila
+        for (int i = at, d = role == Role::split ? 1 : -1; juce::isPositiveAndBelow (i, (int) chain.size()); i += d)
+            if (i != at && chain[(size_t) i].type->role != Role::normal) { gone.push_back (chain[(size_t) i].uid); break; }
+    const auto isGone = [&] (std::uint32_t id) { return std::find (gone.begin(), gone.end(), id) != gone.end(); };
+    chain.erase (std::remove_if (chain.begin(), chain.end(), [&] (auto& s) { return isGone (s.uid); }), chain.end());
+    maps.erase (std::remove_if (maps.begin(), maps.end(), [&] (auto& m) { return isGone (m.uid); }), maps.end());
+    tidy (chain); publish(); touch();
     notify ([] (auto& l) { l.chainChanged(); });
 }
 
-void Rig::moveBlock (std::uint32_t uid, int to)
+bool Rig::commitOrder (std::vector<Slot>&& before)
 {
-    const int from = position (uid); to = std::clamp (to, 0, (int) chain.size() - 1);
-    if (from < 0 || from == to) return;
-    if (from < to) std::rotate (chain.begin() + from, chain.begin() + from + 1, chain.begin() + to + 1);
-    else           std::rotate (chain.begin() + to, chain.begin() + from, chain.begin() + from + 1);
+    if (! routed (chain)) { chain = std::move (before); return false; }
+    tidy (chain);
+    if (std::equal (chain.begin(), chain.end(), before.begin(), before.end(), [] (auto& a, auto& b) { return a.uid == b.uid && a.lower == b.lower; })) return false;
     publish(); touch();
     notify ([] (auto& l) { l.chainChanged(); });
+    return true;
+}
+
+void Rig::moveBlock (std::uint32_t uid, int to, bool lower)
+{
+    const int from = position (uid); to = std::clamp (to, 0, (int) chain.size() - 1);
+    if (from < 0) return;
+    auto before = chain;
+    chain[(size_t) from].lower = lower;
+    if (from < to) std::rotate (chain.begin() + from, chain.begin() + from + 1, chain.begin() + to + 1);
+    else           std::rotate (chain.begin() + to, chain.begin() + from, chain.begin() + from + 1);
+    commitOrder (std::move (before));
+}
+
+void Rig::nudgeBlock (std::uint32_t uid, int dir)
+{
+    const int at = position (uid); if (at < 0 || ! juce::isPositiveAndBelow (at + dir, (int) chain.size())) return;
+    const auto& s = chain[(size_t) at]; const auto [open, close] = section (at);
+    if (s.type->role != Role::normal || open < 0) { moveBlock (uid, at + dir); return; }
+    const auto& other = chain[(size_t) (at + dir)];
+    if (other.type->role == Role::normal && other.lower == s.lower) moveBlock (uid, at + dir, s.lower);
+    else moveBlock (uid, dir > 0 ? close : open);           // último o primero de su camino: sale
 }
 
 std::uint32_t Rig::duplicateBlock (std::uint32_t uid)
 {
-    const int at = position (uid); if (at < 0 || ! canAdd()) return 0;
+    const int at = position (uid); if (at < 0 || ! canAdd() || chain[(size_t) at].type->role != Role::normal) return 0;
     const auto original = chain[(size_t) at];
-    const auto copy = addBlock (u8 (original.type->id), at + 1, original.file.isEmpty() ? juce::File() : resolve (original.file));
-    if (auto* s = find (copy)) { s->scenes = original.scenes; apply (*s->block, snapshot (*original.block)); }
+    const auto copy = addBlock (u8 (original.type->id), at + 1, original.file.isEmpty() ? juce::File() : resolve (original.file), original.lower);
+    if (auto* s = find (copy)) { s->scenes = original.scenes; apply (*s->block, snapshot (*original.block)); s->block->restore (original.block->memory()); }
     return copy;
 }
 
@@ -380,7 +475,7 @@ void Rig::setFile (std::uint32_t uid, const juce::File& file)
         {
             const auto living = ok.lock(); if (living == nullptr || ! *living) return;
             auto* slot = self->find (uid); if (slot == nullptr || slot->file != wanted) return;
-            apply (*b, snapshot (*slot->block)); b->uid = uid;
+            apply (*b, snapshot (*slot->block)); b->restore (slot->block->memory()); b->uid = uid;
             if (std::abs (b->sampleRate() - self->engine.sampleRate()) > 0.5) b->prepare (self->engine.sampleRate(), kMaxBlockSize); else b->reset();
             slot->block = b; slot->problem = *problem;
             self->publish();
@@ -395,7 +490,7 @@ void Rig::setParam (std::uint32_t uid, int param, float value)
     if (auto* s = find (uid); s != nullptr && juce::isPositiveAndBelow (param, (int) s->type->params.size()))
     { s->block->param[(size_t) param] = clampParam (s->type->params[(size_t) param], value); touch(); }
 }
-void Rig::setOn (std::uint32_t uid, bool on) { if (auto* s = find (uid)) { s->block->on = on; touch(); } }
+void Rig::setOn (std::uint32_t uid, bool on) { if (auto* s = find (uid); s != nullptr && s->type->role != Role::split) { s->block->on = on; touch(); } }
 
 // ----------------------------------------------------------------------------- Escenas y tempo
 void Rig::storeScene() { for (auto& s : chain) s.scenes[(size_t) sceneIndex] = snapshot (*s.block); }
@@ -406,8 +501,51 @@ void Rig::selectScene (int i)
     storeScene();
     sceneIndex = i;
     // Una escena sin estrenar empieza como copia de la que estaba sonando.
-    for (auto& s : chain) { auto& st = s.scenes[(size_t) i]; if (st) apply (*s.block, *st); else st = snapshot (*s.block); }
+    for (auto& s : chain)
+    {
+        auto& st = s.scenes[(size_t) i]; const auto before = snapshot (*s.block);
+        if (! st || s.fixed) { st = before; continue; }
+        for (auto& m : maps) if (m.uid == s.uid && m.param >= 0 && m.moved) st->values[(size_t) m.param] = before.values[(size_t) m.param];
+        apply (*s.block, *st);
+    }
     notify ([] (auto& l) { l.presetChanged(); });
+}
+
+void Rig::setSceneName (int i, const juce::String& n) { if (! juce::isPositiveAndBelow (i, kScenes)) return; sceneNames[(size_t) i] = n.trim().substring (0, 24); touch(); notify ([] (auto& l) { l.presetChanged(); }); }
+void Rig::copySceneTo (int i)
+{
+    if (! juce::isPositiveAndBelow (i, kScenes) || i == sceneIndex) return;
+    for (auto& s : chain) s.scenes[(size_t) i] = snapshot (*s.block);
+    touch(); notify ([] (auto& l) { l.presetChanged(); });
+}
+void Rig::clearScene (int i)
+{
+    if (! juce::isPositiveAndBelow (i, kScenes) || i == sceneIndex) return;
+    for (auto& s : chain) s.scenes[(size_t) i].reset(); sceneNames[(size_t) i] = {};
+    touch(); notify ([] (auto& l) { l.presetChanged(); });
+}
+
+// ----------------------------------------------------------------------------- Pedalera
+void Rig::setFootMode (FootMode m) { if (m == feet) return; feet = m; if (props != nullptr) props->setValue ("modo_pedalera", (int) m); notify ([] (auto& l) { l.presetChanged(); }); }
+void Rig::setFoot (std::uint32_t uid, int foot)
+{
+    auto* s = find (uid); if (s == nullptr || foot >= kFeet) return;
+    if (foot >= 0) for (auto& o : chain) if (o.foot == foot) o.foot = -1;
+    s->foot = foot; touch(); notify ([] (auto& l) { l.presetChanged(); });
+}
+void Rig::setFixed (std::uint32_t uid, bool f) { if (auto* s = find (uid)) { s->fixed = f; touch(); } }
+void Rig::pressFoot (int i)
+{
+    if (! juce::isPositiveAndBelow (i, kFeet)) return;
+    if (feet == FootMode::scenes) selectScene (i);
+    else if (feet == FootMode::presets) { if (const int p = presetOnFoot (i); p >= 0) loadPreset (p); }
+    else if (const auto* s = onFoot (i)) pressBlock (s->uid);
+}
+void Rig::pressBlock (std::uint32_t uid)
+{
+    auto* s = find (uid); if (s == nullptr) return; const int i = s->type->stompParam();
+    if (i < 0) { setOn (uid, ! s->block->on.load()); return; }
+    setParam (uid, i, s->block->engaged() ? s->type->rest : s->type->held); setOn (uid, true);
 }
 
 void Rig::setBpm (float b) { engine.shared.bpm = std::clamp (b, 30.0f, 300.0f); touch(); notify ([] (auto& l) { l.presetChanged(); }); }
@@ -423,10 +561,10 @@ void Rig::tap()
 void Rig::setPresetLevelDb (float db) { levelDb = std::clamp (db, -40.0f, 12.0f); touch(); publish(); }
 
 // ----------------------------------------------------------------------------- Biblioteca
-juce::File Rig::folder (FileKind k) const { return root.getChildFile (k == FileKind::nam ? "NAM" : "IR"); }
+juce::File Rig::folder (FileKind k) const { return root.getChildFile (k == FileKind::nam ? "NAM" : k == FileKind::reference ? "Referencias" : "IR"); }
 juce::Array<juce::File> Rig::files (FileKind k) const
 {
-    auto a = folder (k).findChildFiles (juce::File::findFiles, true, k == FileKind::nam ? "*.nam" : "*.wav;*.aif;*.aiff;*.flac");
+    auto a = folder (k).findChildFiles (juce::File::findFiles, true, k == FileKind::nam ? "*.nam" : k == FileKind::reference ? "*.wav;*.aif;*.aiff;*.flac;*.mp3" : "*.wav;*.aif;*.aiff;*.flac");
     struct { static int compareElements (const juce::File& x, const juce::File& y) { return x.getFileName().compareNatural (y.getFileName()); } } order;
     a.sort (order);
     return a;
@@ -438,16 +576,17 @@ std::optional<FileKind> Rig::kindOf (const juce::File& f)
 {
     if (f.hasFileExtension ("nam")) return FileKind::nam;
     if (f.hasFileExtension ("wav;aif;aiff;flac")) return FileKind::ir;
+    if (f.hasFileExtension ("mp3")) return FileKind::reference;
     return {};
 }
 
-int Rig::importFiles (const juce::StringArray& paths, juce::Array<juce::File>* imported)
+int Rig::importFiles (const juce::StringArray& paths, juce::Array<juce::File>* imported, FileKind audioAs)
 {
     int count = 0;
     const auto one = [&] (const juce::File& f, const juce::String& sub)
     {
         if (f.hasFileExtension ("gsc")) { count += importPreset (f) ? 1 : 0; return; }
-        const auto kind = kindOf (f); if (! kind) return;
+        auto kind = kindOf (f); if (! kind) return; if (*kind == FileKind::ir) kind = audioAs;
         juce::File target = f;
         if (! f.isAChildOf (root))
         {
@@ -461,7 +600,7 @@ int Rig::importFiles (const juce::StringArray& paths, juce::Array<juce::File>* i
     for (auto& p : paths)
     {
         const juce::File f (p);
-        if (f.isDirectory()) { for (auto& c : f.findChildFiles (juce::File::findFiles, true, "*.nam;*.wav;*.aif;*.aiff;*.flac;*.gsc")) one (c, f.getFileName()); }
+        if (f.isDirectory()) { for (auto& c : f.findChildFiles (juce::File::findFiles, true, "*.nam;*.wav;*.aif;*.aiff;*.flac;*.mp3;*.gsc")) one (c, f.getFileName()); }
         else one (f, {});
     }
     if (count > 0) notify ([] (auto& l) { l.libraryChanged(); });
@@ -471,7 +610,7 @@ int Rig::importFiles (const juce::StringArray& paths, juce::Array<juce::File>* i
 // ----------------------------------------------------------------------------- MIDI
 const char* Rig::actionName (GlobalAction a)
 {
-    static constexpr const char* names[] = { "Escena A", "Escena B", "Escena C", "Escena D", "Preset anterior", "Preset siguiente", "Afinador", "Marcar tempo" };
+    static constexpr const char* names[] = { "Pulsador 1", "Pulsador 2", "Pulsador 3", "Pulsador 4", "Preset anterior", "Preset siguiente", "Afinador", "Marcar tempo", "Pulsador 5", "Pulsador 6", "Pulsador 7", "Pulsador 8", "Cambiar de modo" };
     return names[(size_t) a];
 }
 
@@ -480,6 +619,7 @@ void Rig::midiIn (const juce::MidiMessage& m) noexcept
     std::uint32_t packed = 0;
     if (m.isProgramChange()) packed = 1u << 24 | (std::uint32_t) m.getProgramChangeNumber() << 8;
     else if (m.isController() && m.getControllerNumber() < 120) packed = 2u << 24 | (std::uint32_t) m.getControllerNumber() << 8 | (std::uint32_t) m.getControllerValue();
+    else if (m.isNoteOnOrOff()) packed = 3u << 24 | (std::uint32_t) m.getNoteNumber() << 8 | (m.isNoteOn() ? 127u : 0u);
     else return;
     const juce::SpinLock::ScopedTryLockType lock (midiLock);
     if (! lock.isLocked()) return;
@@ -495,11 +635,14 @@ void Rig::timerCallback()
     for (int i = 0; i < n; ++i)
     {
         const auto kind = batch[(size_t) i] >> 24; const int number = (int) (batch[(size_t) i] >> 8 & 127), value = (int) (batch[(size_t) i] & 127);
-        if (kind == 1) loadPreset (number); else applyCc (number, value);
+        if (kind != 1) { applyCode (kind == 3 ? 128 + number : number, value); continue; }
+        // Un cambio de programa elige preset, salvo que se haya enseñado como pulsador: así lo mandan de fábrica muchas pedaleras.
+        const int code = 256 + number; const bool taught = std::find (actions.begin(), actions.end(), code) != actions.end() || std::any_of (maps.begin(), maps.end(), [&] (auto& m) { return m.cc == code; });
+        if (taught || isLearning()) applyCode (code, 127); else loadPreset (number);
     }
 }
 
-void Rig::applyCc (int cc, int value)
+void Rig::applyCode (int cc, int value)
 {
     seenCc = cc;
     if (learning)
@@ -523,12 +666,14 @@ void Rig::applyCc (int cc, int value)
         auto* s = find (m.uid); if (s == nullptr) continue;
         if (m.param < 0)
         {
-            if (m.kind == MidiMap::Kind::latch) setOn (m.uid, value >= 64);
-            else if (value >= 64) setOn (m.uid, ! s->block->on.load());
+            if (m.kind == MidiMap::Kind::latch && s->type->stomp != nullptr) { if (s->block->engaged() != (value >= 64)) pressBlock (m.uid); }
+            else if (m.kind == MidiMap::Kind::latch) setOn (m.uid, value >= 64);
+            else if (value >= 64) pressBlock (m.uid);
         }
         else
         {
-            const auto& p = s->type->params[(size_t) m.param];
+            const auto& p = s->type->params[(size_t) m.param]; m.moved = true;
+            if (p.unit == Unit::toggle) { if (m.kind == MidiMap::Kind::press) { if (value >= 64) setParam (m.uid, m.param, s->block->param[(size_t) m.param] > 0.5f ? 0.0f : 1.0f); } else setParam (m.uid, m.param, value >= 64 ? 1.0f : 0.0f); continue; }
             setParam (m.uid, m.param, p.min + (p.max - p.min) * (float) value / 127.0f);
         }
     }
@@ -538,7 +683,9 @@ void Rig::run (GlobalAction a)
 {
     switch (a)
     {
-        case GlobalAction::sceneA: case GlobalAction::sceneB: case GlobalAction::sceneC: case GlobalAction::sceneD: selectScene ((int) a); break;
+        case GlobalAction::foot1: case GlobalAction::foot2: case GlobalAction::foot3: case GlobalAction::foot4: pressFoot ((int) a); break;
+        case GlobalAction::foot5: case GlobalAction::foot6: case GlobalAction::foot7: case GlobalAction::foot8: pressFoot (4 + (int) a - (int) GlobalAction::foot5); break;
+        case GlobalAction::footMode: setFootMode ((FootMode) (((int) feet + 1) % 3)); break;
         case GlobalAction::previous: step (-1); break;
         case GlobalAction::next: step (1); break;
         case GlobalAction::tuner: if (onTunerToggle) onTunerToggle(); break;

@@ -192,8 +192,23 @@ private:
             preset ("Ritmo moderno"); pick ("eq"); shot ("04-ecualizador", 1240, 780); preset ("Lienzo para NAM"); pick ("nam"); shot ("05-nam", 1240, 780); preset ("Solo cantado"); pick ("overdrive"); shot ("06-pedal", 1240, 780);
             v.selectForTest ({ gsc::Selection::Kind::input, 0 }); shot ("07-entrada", 1240, 780); v.setPage (Page::tuner); shot ("08-afinador", 1240, 780); v.setPage (Page::stage); shot ("09-escenario", 1366, 768); v.setPage (Page::audio); shot ("10-audio", 1240, 780); v.setPage (Page::rig);
             e.inputEnabled = false; preset ("Cristal limpio"); while (r.canAdd()) r.addBlock (r.slots().size() % 2 ? "phaser" : "boost", 1); pick ("compresor"); for (int i = 0; i < 20; ++i) v.tick(); shot ("11-minima-llena", 1040, 660); e.inputEnabled = true;
+            preset ("Dos amplis en estéreo"); pick ("unir"); shot ("12-caminos", 1240, 780); pick ("separar"); shot ("13-separar", 1240, 780); preset ("Colchón sostenido"); for (auto& s : r.slots()) if (s.type->stomp != nullptr) r.pressBlock (s.uid); pick ("sostener"); shot ("14-sostener", 1240, 780);
+            r.setFootMode (gsc::FootMode::pedals); v.setPage (Page::stage); shot ("15-escenario-pedales", 1366, 768); r.setFootMode (gsc::FootMode::presets); shot ("16-escenario-presets", 1366, 768); r.setFootMode (gsc::FootMode::scenes); v.setPage (Page::rig);
+            {   // Igualador con una referencia inventada: ruido más grave que la señal de prueba.
+                const auto outside = File::createTempFile ("gsc_descargas"); outside.createDirectory(); const auto wav = outside.getChildFile (gsc::u8 ("Guitarra de estudio.wav")); { std::unique_ptr<OutputStream> s (wav.createOutputStream().release()); WavAudioFormat f; auto w = f.createWriterFor (s, AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (1).withBitsPerSample (24)); AudioBuffer<float> b (1, 96000); Random rng (3); float y = 0; for (int i = 0; i < 96000; ++i) { y += 0.12f * (rng.nextFloat() - 0.5f - y); b.setSample (0, i, y); } if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, 96000); }
+                preset ("Cristal limpio"); const auto match = r.addBlock ("igualar", 0); v.setSize (1240, 780); v.selectForTest ({ gsc::Selection::Kind::block, match }); v.dropForTest ({ wav.getFullPathName() }, { 620, 600 }); mm->runDispatchLoopUntil (400);     // soltar en el panel abierto
+                if (const auto* s = r.find (match); s == nullptr || ! s->file.startsWith ("Referencias/") || ! s->block->file.loaded || r.slots().size() != 5) written = -100;
+                outside.deleteRecursively(); shot ("17-igualador", 1240, 780); r.setParam (match, 0, 1); std::vector<float> x (128), l (128), rr (128); Random rng (5); for (int k = 0; k < 17 * 375; ++k) { for (auto& a : x) a = 0.2f * (rng.nextFloat() - 0.5f); const float* i[] { x.data() }; float* o[] { l.data(), rr.data() }; e.process (i, 1, o, 2, 128); } shot ("18-igualador-listo", 1240, 780);
+            }
+            {   // Arrastrar con el ratón: el compresor pasa al camino B, entre el pedal y el ampli.
+                preset ("Dos amplis en estéreo"); v.setSize (1240, 780); v.setVisible (true); auto* target = v.getComponentAt (407, 200); const auto origin = target->getLocalPoint (&v, Point<float> (407, 200)), end = target->getLocalPoint (&v, Point<float> (643, 320));
+                const auto mouse = [&] (Point<float> at) { return MouseEvent (Desktop::getInstance().getMainMouseSource(), at, ModifierKeys::leftButtonModifier, MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX, MouseInputSource::defaultTiltY, target, target, Time::getCurrentTime(), origin, Time::getCurrentTime(), 1, at != origin); };
+                target->mouseDown (mouse (origin)); for (int i = 1; i <= 8; ++i) target->mouseDrag (mouse (origin + (end - origin) * ((float) i / 8))); shot ("20-arrastrar", 1240, 780); target->mouseUp (mouse (end));
+                String order; for (auto& x : r.slots()) order << (x.lower ? "b:" : "") << x.type->id << " "; if (order != "separar amp cabina b:overdrive b:compresor b:amp b:cabina unir reverb ") written = -100;
+            }
+            preset ("Dos amplis en estéreo"); while (r.canAdd()) r.addBlock ("eq", 3, {}, r.slots().size() % 2 == 0); shot ("19-caminos-llenos", 1040, 660);
         }
-        lib.deleteRecursively(); return written == 11 ? 0 : 1;
+        lib.deleteRecursively(); return written == 20 ? 0 : 1;
     }
 
     std::unique_ptr<PropertiesFile> settings; std::unique_ptr<gsc::Engine> engine; std::unique_ptr<gsc::Rig> rig; std::unique_ptr<AudioHost> audio; std::unique_ptr<Window> window;

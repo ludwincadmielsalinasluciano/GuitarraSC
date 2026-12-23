@@ -8,6 +8,7 @@ namespace gsc
 struct Chain
 {
     std::vector<std::shared_ptr<Block>> blocks;
+    std::vector<char> lower;                // 1 = camino B; solo cuenta entre separar y unir
     float level = 1.0f;                     // volumen del preset
 };
 
@@ -51,8 +52,7 @@ private:
     void processSlice (const float* const* in, int numIn, float* const* out, int numOut, int offset, int n) noexcept;
     void takePending() noexcept;
     bool retire (Chain*) noexcept;
-    static void runChain (Chain&, Signal&) noexcept;
-    bool runTail (Chain&, Signal&) noexcept;
+    bool runChain (Chain&, Signal&, bool retiring) noexcept;
 
     juce::CriticalSection control;          // prepare, publish y collectGarbage; el audio nunca lo toma
     double sr = 48000;

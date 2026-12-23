@@ -22,15 +22,23 @@ struct Slot
     juce::String file;                      // relativo a la biblioteca si está dentro de ella
     juce::String problem;                   // por qué no se pudo cargar el archivo
     std::shared_ptr<Block> block;
+    bool lower = false;                     // camino B, entre separar y unir
+    int foot = -1;                          // pulsador que lo enciende en el modo Pedales
+    bool fixed = false;                     // no cambia con las escenas
     std::array<std::optional<SceneState>, kScenes> scenes;
 };
 
 struct MidiMap
 {
     enum class Kind { value, press, latch };
-    int cc = 0; std::uint32_t uid = 0; int param = -1; Kind kind = Kind::value;
+    int cc = 0;                             // código: 0-127 CC, 128-255 nota, 256-383 cambio de programa
+    std::uint32_t uid = 0; int param = -1; Kind kind = Kind::value;
+    bool moved = false;                     // el pedal ya mandó algo: manda él y no la escena
 };
-enum class GlobalAction { sceneA, sceneB, sceneC, sceneD, previous, next, tuner, tap, count };
+// Los números se guardan en los ajustes: lo nuevo va siempre al final.
+enum class GlobalAction { foot1, foot2, foot3, foot4, previous, next, tuner, tap, foot5, foot6, foot7, foot8, footMode, count };
+constexpr int kFeet = 8;
+enum class FootMode { pedals, scenes, presets };
 
 struct PresetEntry { juce::String name, group; juce::File file; juce::String factoryJson; bool isFactory() const { return factoryJson.isNotEmpty(); } };
 
@@ -76,19 +84,37 @@ public:
     // --- Cadena ---
     const std::vector<Slot>& slots() const noexcept { return chain; }
     Slot* find (std::uint32_t uid) noexcept;
-    std::uint32_t addBlock (const juce::String& type, int position, const juce::File& file = {});
+    std::uint32_t addBlock (const juce::String& type, int position, const juce::File& file = {}, bool lower = false);
+    std::uint32_t addInParallel (std::uint32_t);                       // encierra el bloque en dos caminos y pone una copia en el B
     void removeBlock (std::uint32_t);
-    void moveBlock (std::uint32_t, int newPosition);
+    void moveBlock (std::uint32_t, int newPosition, bool lower = false);
+    void nudgeBlock (std::uint32_t, int direction);                    // un paso con el teclado, entrando y saliendo de los caminos
+    std::pair<int, int> section (int position) const noexcept;         // separar y unir que rodean esa posición, o { -1, -1 }
     std::uint32_t duplicateBlock (std::uint32_t);
     void setFile (std::uint32_t, const juce::File&);
     void setParam (std::uint32_t, int param, float value);
     void setOn (std::uint32_t, bool);
-    bool canAdd() const noexcept { return (int) chain.size() < kMaxBlocks; }
+    bool canAdd (int count = 1) const noexcept { return (int) chain.size() + count <= kMaxBlocks; }
 
     // --- Escenas y tempo ---
     int scene() const noexcept { return sceneIndex; }
-    bool sceneUsed (int i) const noexcept { return i == sceneIndex || (! chain.empty() && chain.front().scenes[(size_t) i].has_value()); }
+    bool sceneUsed (int i) const noexcept { return i == sceneIndex || std::any_of (chain.begin(), chain.end(), [i] (auto& s) { return s.scenes[(size_t) i].has_value(); }); }
     void selectScene (int);
+    static juce::String sceneLetter (int i) { return juce::String::charToString ((juce::juce_wchar) ('A' + i)); }
+    const juce::String& sceneName (int i) const noexcept { return sceneNames[(size_t) i]; }      // vacío si no tiene
+    void setSceneName (int, const juce::String&);
+    void copySceneTo (int);
+    void clearScene (int);
+
+    // --- Pedalera de ocho pulsadores ---
+    FootMode footMode() const noexcept { return feet; }
+    void setFootMode (FootMode);
+    void pressFoot (int);
+    void pressBlock (std::uint32_t);                                   // lo mismo que pisarlo: retiene, cambia de velocidad o enciende y apaga
+    void setFixed (std::uint32_t uid, bool);
+    void setFoot (std::uint32_t uid, int foot);                        // -1 = ninguno
+    const Slot* onFoot (int foot) const noexcept { for (auto& s : chain) if (s.foot == foot) return &s; return nullptr; }
+    int presetOnFoot (int foot) const noexcept { const int i = std::max (0, index) / kFeet * kFeet + foot; return i < (int) list.size() ? i : -1; }
     float bpm() const noexcept { return engine.shared.bpm.load(); }
     void setBpm (float);
     void tap();
@@ -100,7 +126,7 @@ public:
     juce::File folder (FileKind) const;
     juce::Array<juce::File> files (FileKind) const;
     juce::File resolve (const juce::String& stored) const;
-    int importFiles (const juce::StringArray& paths, juce::Array<juce::File>* imported = nullptr);
+    int importFiles (const juce::StringArray& paths, juce::Array<juce::File>* imported = nullptr, FileKind audioAs = FileKind::ir);
     static std::optional<FileKind> kindOf (const juce::File&);
 
     // --- MIDI ---
@@ -114,6 +140,7 @@ public:
     const MidiMap* mapping (std::uint32_t uid, int param) const noexcept;
     int actionCc (GlobalAction a) const noexcept { return actions[(size_t) a]; }
     static const char* actionName (GlobalAction);
+    static juce::String midiName (int code) { return (code < 128 ? "CC " : code < 256 ? "Nota " : "PC ") + juce::String (code & 127); }
     int lastCc() const noexcept { return seenCc; }
 
     void addListener (RigListener* l) { listeners.add (l); }
@@ -124,7 +151,7 @@ public:
     std::function<void()> onTunerToggle;
 
 private:
-    struct Draft { std::vector<Slot> slots; juce::String name, group; float bpm = 120, level = 0; int scene = 0; std::vector<MidiMap> maps; bool ok = false; };
+    struct Draft { std::vector<Slot> slots; juce::String name, group; float bpm = 120, level = 0; int scene = 0; std::array<juce::String, kScenes> sceneNames; std::vector<MidiMap> maps; bool ok = false; };
     static Draft parse (const juce::String& json, double sr, const juce::File& root, const Shared*);
     static std::shared_ptr<Block> build (const BlockType&, const juce::File&, double sr, const Shared*, juce::String& problem);
     void install (Draft&&);
@@ -133,7 +160,9 @@ private:
     void touch();
     void timerCallback() override;
     void run (GlobalAction);
-    void applyCc (int cc, int value);
+    void applyCode (int code, int value);
+    bool commitOrder (std::vector<Slot>&& before);
+    int freeFoot (const BlockType&) const noexcept;
     juce::String stored (const juce::File&) const;
     int position (std::uint32_t) const noexcept;
     template <class Fn> void notify (Fn&& f) { listeners.call (std::forward<Fn> (f)); }
@@ -145,6 +174,8 @@ private:
     std::vector<MidiMap> maps;
     std::array<int, (size_t) GlobalAction::count> actions;
     juce::String presetName, presetGroup;
+    std::array<juce::String, kScenes> sceneNames;
+    FootMode feet = FootMode::scenes;
     int index = -1, sceneIndex = 0, seenCc = -1;
     float levelDb = 0;
     bool modified = false, loading = false;

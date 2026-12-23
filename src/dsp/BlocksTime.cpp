@@ -255,7 +255,7 @@ std::vector<BlockType> timeBlocks()
     return {
         { "delay", "Delay", "Delay", "Repeticiones libres o sincronizadas con el tempo.", Group::time, FileKind::none,
           { { "modo", "Modo", 0, 2, 0, Unit::choice, 0, { "Digital", "Cinta", "Ping-pong" } },
-            { "figura", "Figura", 0, 7, 0, Unit::choice, 0, { "Libre", "1/2", "1/4.", "1/4", "1/8.", "1/8", "1/8T", "1/16" } },
+            { "figura", "Figura", 0, 7, 0, Unit::choice, 0, figureNames() },
             { "tiempo", "Tiempo", 20, 2000, 380, Unit::ms, 400 }, { "repeticiones", "Repeticiones", 0, 100, 32, Unit::percent },
             { "corte_bajo", "Corte bajo", 20, 1000, 120, Unit::hz, 180 }, { "corte_alto", "Corte alto", 800, 18000, 5200, Unit::hz, 4500 },
             { "modulacion", "Modulación", 0, 10, 0 }, { "mezcla", "Mezcla", 0, 100, 22, Unit::percent } }, maker<Delay>() },

@@ -10,7 +10,7 @@ MainView::MainView (Rig& r, AudioDeviceManager* d) : rig (r), devices (d), brows
     for (Component* c : { (Component*) &browser, (Component*) &chain, (Component*) &panel, (Component*) &previous, (Component*) &next, (Component*) &save, (Component*) &tempo, (Component*) &tune, (Component*) &onStageButton }) addAndMakeVisible (c);
     addChildComponent (tuner); addChildComponent (stage);
     if (devices != nullptr) { audio = std::make_unique<AudioPanel> (rig, *devices); addChildComponent (*audio); addAndMakeVisible (record); addAndMakeVisible (audioButton); addChildComponent (enable); audio->onClose = [this] { setPage (Page::rig); }; }
-    for (int i = 0; i < kScenes; ++i) { auto& b = scenes[(size_t) i]; b = std::make_unique<BarButton> (String::charToString ((juce_wchar) ('A' + i)), "Escena " + String::charToString ((juce_wchar) ('A' + i)) + u8 (". Cada escena recuerda qué bloques suenan y sus valores. Tecla ") + String (i + 1)); b->size = 16; b->onClick = [this, i] { rig.selectScene (i); }; addAndMakeVisible (*b); }
+    for (int i = 0; i < kScenes; ++i) { auto& b = scenes[(size_t) i]; b = std::make_unique<SceneButton> (rig, i); b->onClick = [this, i] { rig.selectScene (i); }; b->onMenu = [this, i] { sceneMenu (i); }; addAndMakeVisible (*b); }
     previous.size = next.size = 24; previous.onClick = [this] { rig.step (-1); }; next.onClick = [this] { rig.step (1); }; save.onClick = [this] { if (! rig.save()) askSave(); }; save.setTooltip (u8 ("Ctrl+S. Con otro nombre: Ctrl+Mayús+S"));
     tempo.onClick = [this] { rig.tap(); }; tempo.setTooltip ("Pulsa varias veces al ritmo para marcar el tempo"); tune.onClick = [this] { setPage (current == Page::tuner ? Page::rig : Page::tuner); }; tune.setTooltip ("Tecla T"); onStageButton.onClick = [this] { setPage (Page::stage); }; onStageButton.setTooltip ("Vista grande para tocar. F11");
     record.lit = colours::danger; record.setTooltip ("Graba la salida en Documentos/GuitarraSC/Grabaciones"); record.onClick = [this] { toggleRecord(); }; audioButton.onClick = [this] { setPage (current == Page::audio ? Page::rig : Page::audio); }; enable.onClick = [this] { rig.engine.inputEnabled = true; resized(); repaint(); };
@@ -34,11 +34,11 @@ void MainView::chainChanged()
 {
     if (selection.kind == Selection::Kind::block && rig.find (selection.uid) == nullptr) selection = {};
     if (selection.kind == Selection::Kind::none && ! rig.slots().empty()) { auto best = rig.slots().front().uid; for (auto& s : rig.slots()) if (s.type->group == Group::amp) { best = s.uid; break; } selection = { Selection::Kind::block, best }; }
-    chain.rebuild(); chain.select (selection); panel.show (selection); stage.refresh(); browser.refresh();
+    if (current != Page::stage) resized(); chain.rebuild(); chain.select (selection); panel.show (selection); stage.refresh(); browser.refresh();
 }
 void MainView::presetChanged()
 {
-    for (int i = 0; i < kScenes; ++i) scenes[(size_t) i]->setToggleState (i == rig.scene(), dontSendNotification); tempo.setButtonText (String (roundToInt (rig.bpm())) + " BPM");
+    for (auto& b : scenes) b->refresh(); tempo.setButtonText (String (roundToInt (rig.bpm())) + " BPM");
     browser.refresh(); stage.refresh(); repaint (getLocalBounds().removeFromTop (60));
 }
 void MainView::say (const String& s) { message = s; messageTicks = 150; repaint(); }
@@ -59,11 +59,12 @@ void MainView::resized()
     previous.setBounds (top.removeFromLeft (32)); top.removeFromLeft (gap); auto right = top;
     cpuBox = right.removeFromRight (58); if (audio) { audioButton.setBounds (right.removeFromRight (fit (64))); right.removeFromRight (gap); record.setBounds (right.removeFromRight (fit (70))); right.removeFromRight (gap); }
     onStageButton.setBounds (right.removeFromRight (fit (88))); right.removeFromRight (gap); tune.setBounds (right.removeFromRight (fit (82))); right.removeFromRight (gap); tempo.setBounds (right.removeFromRight (fit (82))); right.removeFromRight (14);
-    for (int i = kScenes; --i >= 0;) { scenes[(size_t) i]->setBounds (right.removeFromRight (34)); right.removeFromRight (3); } right.removeFromRight (11);
     save.setBounds (right.removeFromRight (fit (78))); right.removeFromRight (gap); next.setBounds (right.removeFromRight (32)); right.removeFromRight (gap); nameBox = right;
     if (audio) audio->setBounds (r); browser.setBounds (r.removeFromLeft (std::clamp (getWidth() / 5, 214, 270)));
+    if (current != Page::audio) { auto bar = r.removeFromTop (44).reduced (10, 5); const int w = bar.getWidth() / kScenes; for (auto& b : scenes) b->setBounds (bar.removeFromLeft (w).reduced (2, 0)); } else for (auto& b : scenes) b->setTopLeftPosition (-4000, 0);
     banner = {}; if (enable.isVisible()) { banner = r.removeFromTop (44); enable.setBounds (banner.reduced (10, 6).removeFromRight (140)); }
-    chain.setBounds (r.removeFromTop (std::clamp (r.getHeight() * 34 / 100, 170, 260))); panel.setBounds (r); tuner.setBounds (r);
+    const bool forked = std::any_of (rig.slots().begin(), rig.slots().end(), [] (auto& s) { return s.type->role == Role::split; });      // dos filas piden más alto
+    chain.setBounds (r.removeFromTop (forked ? std::clamp (r.getHeight() * 44 / 100, 190, 320) : std::clamp (r.getHeight() * 34 / 100, 170, 260))); panel.setBounds (r); tuner.setBounds (r);
 }
 
 void MainView::paint (Graphics& g)
@@ -80,7 +81,7 @@ bool MainView::keyPressed (const KeyPress& k)
 {
     if (k == KeyPress ('s', ModifierKeys::ctrlModifier, 0)) { if (! rig.save()) askSave(); return true; } if (k == KeyPress ('s', ModifierKeys::ctrlModifier | ModifierKeys::shiftModifier, 0)) { askSave(); return true; }
     if (k.isKeyCode (KeyPress::escapeKey) && current != Page::rig) { setPage (Page::rig); return true; } if (k.isKeyCode (KeyPress::F11Key)) { setPage (current == Page::stage ? Page::rig : Page::stage); return true; }
-    if (k.getModifiers().isAnyModifierKeyDown()) return false; const auto c = CharacterFunctions::toLowerCase (k.getTextCharacter()); if (c >= '1' && c <= '4') { rig.selectScene ((int) (c - '1')); return true; } if (c == 't') { setPage (current == Page::tuner ? Page::rig : Page::tuner); return true; }
+    if (k.getModifiers().isAnyModifierKeyDown()) return false; const auto c = CharacterFunctions::toLowerCase (k.getTextCharacter()); if (c >= '1' && c <= '8') { if (current == Page::stage) rig.pressFoot ((int) (c - '1')); else rig.selectScene ((int) (c - '1')); return true; } if (c == 'm' && current == Page::stage) { rig.setFootMode ((FootMode) (((int) rig.footMode() + 1) % 3)); return true; } if (c == 't') { setPage (current == Page::tuner ? Page::rig : Page::tuner); return true; }
     if (k.isKeyCode (KeyPress::pageDownKey)) { rig.step (1); return true; } if (k.isKeyCode (KeyPress::pageUpKey)) { rig.step (-1); return true; } return false;
 }
 
@@ -89,6 +90,18 @@ void MainView::askSave()
     dialog = std::make_unique<AlertWindow> ("Guardar preset", u8 ("Se guarda en Documentos/GuitarraSC/Presets."), MessageBoxIconType::NoIcon, this); dialog->setLookAndFeel (&look); dialog->addTextEditor ("nombre", rig.name(), "Nombre"); dialog->addTextEditor ("grupo", rig.group(), "Grupo (opcional)");
     dialog->addButton ("Guardar", 1, KeyPress (KeyPress::returnKey)); dialog->addButton ("Cancelar", 0, KeyPress (KeyPress::escapeKey));
     dialog->enterModalState (true, ModalCallbackFunction::create ([safe = SafePointer<MainView> (this)] (int ok) { if (safe == nullptr || safe->dialog == nullptr) return; const auto name = safe->dialog->getTextEditorContents ("nombre"), group = safe->dialog->getTextEditorContents ("grupo"); if (ok == 1 && safe->rig.saveAs (name, group)) safe->say ("Preset guardado: " + safe->rig.name()); MessageManager::callAsync ([safe] { if (safe) safe->dialog.reset(); }); }), false);
+}
+void MainView::sceneMenu (int i)
+{
+    PopupMenu m; m.addSectionHeader ("Escena " + Rig::sceneLetter (i)); m.addItem (u8 ("Cambiar nombre…"), [this, i] { askSceneName (i); });
+    if (i != rig.scene()) { m.addItem (u8 ("Copiar aquí la escena ") + Rig::sceneLetter (rig.scene()), [this, i] { rig.copySceneTo (i); }); m.addItem ("Vaciar", rig.sceneUsed (i), false, [this, i] { rig.clearScene (i); }); }
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (*scenes[(size_t) i]));
+}
+void MainView::askSceneName (int i)
+{
+    dialog = std::make_unique<AlertWindow> ("Escena " + Rig::sceneLetter (i), "Por ejemplo: Intro, Verso, Coro, Puente.", MessageBoxIconType::NoIcon, this); dialog->setLookAndFeel (&look); dialog->addTextEditor ("nombre", rig.sceneName (i), "Nombre");
+    dialog->addButton ("Aceptar", 1, KeyPress (KeyPress::returnKey)); dialog->addButton ("Cancelar", 0, KeyPress (KeyPress::escapeKey));
+    dialog->enterModalState (true, ModalCallbackFunction::create ([safe = SafePointer<MainView> (this), i] (int ok) { if (safe == nullptr || safe->dialog == nullptr) return; if (ok == 1) safe->rig.setSceneName (i, safe->dialog->getTextEditorContents ("nombre")); MessageManager::callAsync ([safe] { if (safe) safe->dialog.reset(); }); }), false);
 }
 void MainView::toggleRecord()
 {
@@ -99,12 +112,15 @@ void MainView::useFile (FileKind kind, const File& f)
 {
     const Slot* target = nullptr; if (auto* s = rig.find (selection.uid); s != nullptr && selection.kind == Selection::Kind::block && s->type->file == kind) target = s; if (target == nullptr) for (auto& s : rig.slots()) if (s.type->file == kind) { target = &s; break; }
     std::uint32_t uid = target != nullptr ? target->uid : 0; if (target != nullptr) rig.setFile (uid, f);
-    else { int at = (int) rig.slots().size(); for (int i = (int) rig.slots().size(); --i >= 0;) { const auto g = rig.slots()[(size_t) i].type->group; if (g == Group::cab || g == Group::time) at = i; if (kind == FileKind::ir && g == Group::amp) { at = i + 1; break; } } uid = rig.addBlock (kind == FileKind::nam ? "nam" : "cabina", at, f); }
+    else { int at = (int) rig.slots().size(); for (int i = (int) rig.slots().size(); --i >= 0;) { const auto g = rig.slots()[(size_t) i].type->group; if (g == Group::cab || g == Group::time) at = i; if (kind == FileKind::ir && g == Group::amp) { at = i + 1; break; } } if (kind == FileKind::reference) at = (int) rig.slots().size(); if (const int close = rig.section (at).second; close >= 0) at = close + 1; uid = rig.addBlock (kind == FileKind::nam ? "nam" : kind == FileKind::reference ? "igualar" : "cabina", at, f); }
     if (uid != 0) { selection = { Selection::Kind::block, uid }; chain.select (selection); panel.show (selection); }
 }
 void MainView::filesDropped (const StringArray& paths, int x, int y)
 {
-    Array<File> got; const int n = rig.importFiles (paths, &got); if (n == 0) { say (u8 ("GuitarraSC abre archivos .nam, .wav, .aif, .flac y .gsc")); return; }
-    const auto p = chain.getLocalPoint (this, Point<int> (x, y)); if (got.size() == 1) { if (chain.isVisible() && chain.contains (p)) chain.dropFiles (got, p); else useFile (*Rig::kindOf (got[0]), got[0]); } else say (String (n) + " archivos agregados a tu biblioteca");
+    // Un WAV es una cabina, salvo que caiga sobre un Igualador o que ese sea el bloque abierto en el panel.
+    const auto p = chain.getLocalPoint (this, Point<int> (x, y)); const bool onChain = chain.isVisible() && chain.contains (p); auto* open = selection.kind == Selection::Kind::block ? rig.find (selection.uid) : nullptr;
+    const auto target = onChain ? chain.kindAt (p) : open != nullptr ? open->type->file : FileKind::none; const auto audioAs = target == FileKind::reference ? FileKind::reference : FileKind::ir;
+    Array<File> got; const int n = rig.importFiles (paths, &got, audioAs); if (n == 0) { say (u8 ("GuitarraSC abre archivos .nam, .wav, .aif, .flac, .mp3 y .gsc")); return; }
+    if (got.size() == 1) { if (onChain) chain.dropFiles (got, p); else { const auto kind = *Rig::kindOf (got[0]); useFile (kind == FileKind::ir ? audioAs : kind, got[0]); } } else say (String (n) + " archivos agregados a tu biblioteca");
 }
 } // namespace gsc

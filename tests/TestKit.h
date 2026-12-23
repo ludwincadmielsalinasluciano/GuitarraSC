@@ -2,6 +2,7 @@
 #include "engine/Engine.h"
 #include "dsp/Convolver.h"
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <random>
@@ -11,7 +12,8 @@ namespace kit
 inline int failures = 0, checks = 0;
 inline void check (bool ok, const std::string& what)
 {
-    ++checks;
+    ++checks; static const bool all = std::getenv ("GSC_DETALLE") != nullptr;      // con esa variable se ven también las que pasan
+    if (ok && all) std::printf ("  bien   %s\n", what.c_str());
     if (! ok) { ++failures; std::printf ("  FALLA  %s\n", what.c_str()); std::fflush (stdout); }
 }
 inline std::string num (double x) { char b[32]; std::snprintf (b, sizeof b, "%.4g", x); return b; }

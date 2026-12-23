@@ -18,7 +18,7 @@ const std::vector<std::pair<const char*, const char*>>& factoryPresets()
       {"tipo":"cabina","valores":{"modelo":0,"micro":2,"corte_bajo":110}},
       {"tipo":"phaser","activo":false,"valores":{"velocidad":0.4,"profundidad":5,"mezcla":80}},
       {"tipo":"reverb","valores":{"tipo":0,"decaimiento":0.6,"mezcla":12}}]})" },
-    { "Ambiente de alabanza", R"({"nombre":"Ambiente de alabanza","grupo":"Ambiente","volumen":-2.5,"bpm":72,"bloques":[
+    { "Ambiente de alabanza", R"({"nombre":"Ambiente de alabanza","grupo":"Ambiente","volumen":-2.5,"bpm":72,"nombres_escena":["Verso","Coro","Puente"],"bloques":[
       {"tipo":"compresor","valores":{"umbral":-30,"relacion":3,"nivel":4,"mezcla":60}},
       {"tipo":"overdrive","escenas":[{"activo":false,"valores":{"drive":2.5,"tono":5,"nivel":2}},{"activo":true,"valores":{"drive":2.5,"tono":5,"nivel":2}},{"activo":true,"valores":{"drive":5,"tono":5.5,"nivel":3}}]},
       {"tipo":"amp","valores":{"voz":1,"ganancia":2.6,"graves":4.5,"medios":5,"agudos":5.5,"presencia":5}},
@@ -79,6 +79,37 @@ const std::vector<std::pair<const char*, const char*>>& factoryPresets()
       {"tipo":"eq"},
       {"tipo":"delay","activo":false},
       {"tipo":"reverb","valores":{"tipo":1,"decaimiento":1.6,"mezcla":14}}]})" },
+    { "Dos amplis en estéreo", R"({"nombre":"Dos amplis en estéreo","grupo":"Crunch","volumen":-2.4,"nombres_escena":["Ancho","Solo A","Empuje"],"bloques":[
+      {"tipo":"compresor","valores":{"umbral":-28,"relacion":3,"nivel":3,"mezcla":60}},
+      {"tipo":"separar"},
+      {"tipo":"amp","valores":{"voz":1,"ganancia":3.4,"graves":4.5,"medios":5.5,"agudos":6,"presencia":5.5}},
+      {"tipo":"cabina","valores":{"modelo":1,"micro":3}},
+      {"tipo":"overdrive","camino":"B","escenas":[{"activo":false,"valores":{"drive":3,"tono":5.5,"nivel":3}},null,{"activo":true,"valores":{"drive":3,"tono":5.5,"nivel":3}}]},
+      {"tipo":"amp","camino":"B","valores":{"voz":2,"ganancia":4.2,"graves":4.5,"medios":7,"agudos":5.5,"presencia":5.5}},
+      {"tipo":"cabina","camino":"B","valores":{"modelo":2,"micro":3}},
+      {"tipo":"unir","escenas":[{"activo":true,"valores":{"pan_a":-65,"pan_b":65,"nivel_b":-2}},{"activo":false,"valores":{"pan_a":-65,"pan_b":65,"nivel_b":-2}},{"activo":true,"valores":{"pan_a":-65,"pan_b":65,"nivel_b":0}}]},
+      {"tipo":"reverb","valores":{"tipo":1,"decaimiento":1.6,"mezcla":16}}]})" },
+    { "Colchón sostenido", R"({"nombre":"Colchón sostenido","grupo":"Ambiente","volumen":-2.8,"bpm":68,"nombres_escena":["Limpio","Con cuerpo"],"bloques":[
+      {"tipo":"compresor","valores":{"umbral":-30,"relacion":3,"nivel":4,"mezcla":60}},
+      {"tipo":"overdrive","escenas":[{"activo":false,"valores":{"drive":2.5,"tono":5,"nivel":2}},{"activo":true,"valores":{"drive":2.5,"tono":5,"nivel":2}}]},
+      {"tipo":"amp","valores":{"voz":0,"ganancia":3.8,"graves":4.5,"medios":5,"agudos":5.5,"presencia":5}},
+      {"tipo":"cabina","valores":{"modelo":1,"micro":4}},
+      {"tipo":"sostener","valores":{"nivel":-6,"entrada":600,"caida":4,"tono":4,"movimiento":5}},
+      {"tipo":"delay","valores":{"modo":2,"figura":4,"repeticiones":35,"corte_alto":3600,"modulacion":3,"mezcla":22}},
+      {"tipo":"reverb","valores":{"tipo":2,"decaimiento":4.5,"predelay":20,"tono":4.5,"mezcla":28}}]})" },
+    { "Altavoz giratorio", R"({"nombre":"Altavoz giratorio","grupo":"Limpio","volumen":-5.2,"bloques":[
+      {"tipo":"compresor","valores":{"umbral":-30,"relacion":3,"nivel":4}},
+      {"tipo":"amp","valores":{"voz":1,"ganancia":3.4,"graves":5,"medios":6,"agudos":5,"presencia":4.5}},
+      {"tipo":"cabina","valores":{"modelo":0,"micro":4}},
+      {"tipo":"rotatorio","valores":{"velocidad":1,"inercia":4,"profundidad":7,"saturacion":3}},
+      {"tipo":"reverb","valores":{"tipo":0,"decaimiento":1.1,"mezcla":16}}]})" },
+    { "Bajo en dos bandas", R"({"nombre":"Bajo en dos bandas","grupo":"Bajo","volumen":-1.5,"nombres_escena":["Con filo","Limpio"],"bloques":[
+      {"tipo":"separar","valores":{"modo":1,"corte":220}},
+      {"tipo":"compresor","valores":{"umbral":-32,"relacion":5,"ataque":20,"liberacion":180,"nivel":6}},
+      {"tipo":"distorsion","camino":"B","escenas":[{"activo":true,"valores":{"drive":3.5,"tono":4.5,"nivel":-2}},{"activo":false,"valores":{"drive":3.5,"tono":4.5,"nivel":-2}}]},
+      {"tipo":"amp","camino":"B","valores":{"voz":2,"ganancia":3.5,"graves":4,"medios":6.5,"agudos":4.5}},
+      {"tipo":"unir","valores":{"nivel_a":8,"nivel_b":2}},
+      {"tipo":"cabina","valores":{"modelo":3,"micro":5,"corte_bajo":35,"corte_alto":6500}}]})" },
     };
     return all;
 }

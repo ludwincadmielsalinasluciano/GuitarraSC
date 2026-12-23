@@ -14,7 +14,8 @@ Colour enamel (const BlockType& t)
         { "boost", 0xffd9b23c }, { "overdrive", 0xff4e9a5b }, { "distorsion", 0xffd8692b }, { "fuzz", 0xffa93b45 },
         { "amp", 0xff2a2522 }, { "nam", 0xff1c3a3a }, { "cabina", 0xff2a2522 },
         { "chorus", 0xff3f78b8 }, { "flanger", 0xff7a5aa6 }, { "phaser", 0xffcf8a35 }, { "tremolo", 0xff8a5a44 },
-        { "delay", 0xffc9c2b0 }, { "reverb", 0xff33508f }, { "tono", 0xffb84f86 } };
+        { "delay", 0xffc9c2b0 }, { "reverb", 0xff33508f }, { "tono", 0xffb84f86 },
+        { "sostener", 0xff6fb4c9 }, { "rotatorio", 0xff6b4630 }, { "igualar", 0xff7f8c4a }, { "separar", 0xff4a5059 }, { "unir", 0xff4a5059 } };
     const auto it = table.find (t.id);
     return Colour (it != table.end() ? it->second : 0xff555555u);
 }
@@ -36,6 +37,7 @@ String formatValue (const ParamInfo& p, float v)
         case Unit::degrees:   return String (roundToInt (v)) + u8 ("°");
         case Unit::choice:    return u8 (p.choices[(size_t) std::clamp (roundToInt (v), 0, (int) p.choices.size() - 1)]);
         case Unit::dBu:       return n (v, 1) + " dBu";
+        case Unit::pan:       return std::abs (v) < 0.5f ? String ("Centro") : (v < 0 ? "Izq. " : "Der. ") + String (roundToInt (std::abs (v)));
         case Unit::toggle:    return v > 0.5f ? u8 ("Sí") : "No";
     }
     return {};
@@ -46,6 +48,8 @@ double parseValue (const ParamInfo& p, const String& s)
     const auto t = s.trim().replaceCharacter (',', '.').replace (u8 ("−"), "-");
     double v = t.retainCharacters ("0123456789.-").getDoubleValue();
     if (p.unit == Unit::hz && t.containsIgnoreCase ("k")) v *= 1000;
+    if (p.unit == Unit::pan && t.startsWithIgnoreCase ("i")) v = -std::abs (t.retainCharacters ("0123456789").getDoubleValue());
+    else if (p.unit == Unit::pan && t.startsWithIgnoreCase ("d")) v = t.retainCharacters ("0123456789").getDoubleValue();
     return v;
 }
 

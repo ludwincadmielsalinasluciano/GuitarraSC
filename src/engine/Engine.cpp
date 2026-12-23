@@ -71,31 +71,53 @@ void Engine::takePending() noexcept
     leavingGain = 1.0f; enterGain = 0.0f; leavingSamples = 0;
 }
 
-void Engine::runChain (Chain& c, Signal& s) noexcept { for (auto& b : c.blocks) b->run (s); }
-
-// La cadena que sale: lo que hay antes del primer bloque con cola se desvanece y las colas siguen solas.
-bool Engine::runTail (Chain& c, Signal& s) noexcept
+// Recorre la cadena, con un segundo camino entre separar y unir. Si la cadena se retira, lo que hay antes del primer
+// bloque con cola se desvanece y las colas siguen solas; devuelve falso cuando ya no queda nada sonando.
+bool Engine::runChain (Chain& c, Signal& main, bool retiring) noexcept
 {
-    bool ringing = false, passedTail = false, fading = leavingGain > 0.0f;
+    struct Path { Signal s; bool passedTail = false; };
+    Path a { main }, b { { scratch[4].data(), scratch[5].data(), main.n, main.stereo } };
+    const bool fading = leavingGain > 0.0f;
     const float step = 1.0f / (0.02f * (float) sr);
-    const auto fadeOut = [&]
+    bool ringing = false, forked = false;
+
+    const auto fadeOut = [&] (Signal& s)
     {
-        for (int i = 0; i < s.n; ++i)
-        { leavingGain = std::max (0.0f, leavingGain - step); s.L[i] *= leavingGain; s.R[i] *= leavingGain; }
+        float g = leavingGain;                  // en cero, silencio
+        for (int i = 0; i < s.n; ++i) { g = std::max (0.0f, g - step); s.L[i] *= g; s.R[i] *= g; }
     };
-    for (auto& b : c.blocks)
+    const auto one = [&] (Block& block, Path& p)
     {
-        if (b->hasTail())
+        if (! retiring) { block.run (p.s); return; }
+        if (block.hasTail())
         {
-            if (! passedTail) { if (fading) fadeOut(); else { std::memset (s.L, 0, sizeof (float) * (size_t) s.n); std::memset (s.R, 0, sizeof (float) * (size_t) s.n); } }
-            passedTail = true;
-            if (! fading) b->setFeed (false);
-            b->run (s);
-            ringing |= ! b->isAsleep() && b->on.load (std::memory_order_relaxed);
+            if (! p.passedTail) { fadeOut (p.s); p.passedTail = true; }
+            if (! fading) block.setFeed (false);
+            block.run (p.s);
+            ringing |= ! block.isAsleep() && block.on.load (std::memory_order_relaxed);
         }
-        else if (fading || passedTail) b->run (s);
+        else if (fading || p.passedTail) block.run (p.s);
+    };
+    for (size_t i = 0; i < c.blocks.size(); ++i)
+    {
+        auto& block = *c.blocks[i];
+        if (block.type.role == Role::split && ! forked)
+        {
+            const auto bytes = sizeof (float) * (size_t) main.n;
+            std::memcpy (b.s.L, a.s.L, bytes); std::memcpy (b.s.R, a.s.R, bytes); b.s.stereo = a.s.stereo; b.passedTail = a.passedTail;
+            block.setSide (b.s); one (block, a); forked = true;
+        }
+        else if (block.type.role == Role::join && forked)
+        {
+            if (retiring && a.passedTail != b.passedTail) { fadeOut (a.passedTail ? b.s : a.s); a.passedTail = true; }
+            block.setSide (b.s); one (block, a); forked = false;
+        }
+        else one (block, forked && i < c.lower.size() && c.lower[i] != 0 ? b : a);
     }
-    if (! passedTail) { if (fading) fadeOut(); else return false; }
+    main.stereo = a.s.stereo;
+    if (! retiring) return true;
+    if (! a.passedTail) fadeOut (a.s);
+    leavingGain = std::max (0.0f, leavingGain - step * (float) main.n);
     return fading || ringing;
 }
 
@@ -171,13 +193,13 @@ void Engine::processSlice (const float* const* in, int numIn, float* const* out,
     {
         // Edición de la misma cadena: baja, cambia y sube en unos 8 ms.
         const float step = 1.0f / (0.004f * (float) sr);
-        runChain (*current, s);
+        runChain (*current, s, false);
         const bool down = editTarget != nullptr;
         for (int i = 0; i < n; ++i)
         { editGain = std::clamp (editGain + (down ? -step : step), 0.0f, 1.0f); L[i] *= editGain; R[i] *= editGain; }
         if (down && editGain <= 0.0f && retire (current)) { current = std::exchange (editTarget, nullptr); editGain = std::max (editGain, 1.0e-6f); }
     }
-    else runChain (*current, s);
+    else runChain (*current, s, false);
 
     const float level0 = chainLevel; chainLevel = current->level;
     if (enterGain < 1.0f)
@@ -192,7 +214,7 @@ void Engine::processSlice (const float* const* in, int numIn, float* const* out,
     {
         Signal t { tailL, tailR, n, stereoIn };
         leavingSamples += n;
-        const bool alive = runTail (*leaving, t) && leavingSamples < (int) (sr * 14.0);
+        const bool alive = runChain (*leaving, t, true) && leavingSamples < (int) (sr * 14.0);
         const float g = leaving->level;
         for (int i = 0; i < n; ++i) { L[i] += tailL[i] * g; R[i] += tailR[i] * g; }
         if (! alive && retire (leaving)) leaving = nullptr;

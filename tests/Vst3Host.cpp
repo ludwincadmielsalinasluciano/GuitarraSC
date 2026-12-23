@@ -62,7 +62,7 @@ int main (int argc, char** argv)
         // Automatización: el volumen baja 12 dB de verdad. Se compara con otra instancia recién abierta, porque un tono fijo dentro de una reverb modulada sube y baja solo.
         const auto to01 = [] (float v, float lo, float hi) { return (v - lo) / (hi - lo); };
         level->setValue (to01 (-12, -40, 12)); pump (150); const float lower = db (play (*a, 48000, 256, 1.5)), full = db (play (*open (48000, 256), 48000, 256, 1.5)); check (std::abs (full - lower - 12) < 0.1f, String::fromUTF8 ("automatizar Salida a −12 dB baja ") + String (full - lower, 2) + " dB");
-        scene->setValue (1.0f / 3); play (*a, 48000, 256, 0.3); pump (150); check (scene->getCurrentValueAsText() == "B", "la escena cambia a B (" + scene->getCurrentValueAsText() + ")");
+        scene->setValue (1.0f / 7); play (*a, 48000, 256, 0.3); pump (150); check (scene->getCurrentValueAsText() == "B", "la escena cambia a B (" + scene->getCurrentValueAsText() + ")");
         bypass->setValue (0); find (*a, "Bloque 4")->setValue (0); play (*a, 48000, 256, 0.3); pump (150);
 
         // Proyecto guardado y abierto en otra instancia.

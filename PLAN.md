@@ -10,7 +10,7 @@ Procesador de guitarra y bajo para Windows. Carga capturas NAM y respuestas de c
 | Neural Amp Modeler | Código de NeuralAmpModelerCore 0.6.2 | Motor oficial para archivos `.nam` A1 y A2, con normalización de volumen y calibración de entrada. |
 | TONE3000 | Guía del plugin | Cadena de mosaicos, puerta de ruido con expansor antes del primer bloque y arrastrar archivos o carpetas. |
 | ToneGrid | Página oficial y reseñas | Pedalera en una sola vista, capturas NAM como pedal, ambiente con cola al cambiar de preset y MIDI Learn. |
-| Infinite | No se encontró un producto con ese nombre | Pendiente de que se confirme a cuál se refiere. |
+| [Infinite](https://infiniteengine.pro/) | Página oficial, lista de efectos y vídeo de presentación | Ocho escenas con nombre, pedalera con tres modos, caminos en paralelo, igualación de tono con una grabación, acorde sostenido, altavoz giratorio y trémolo al tempo. Hoy es para Mac, iPhone y iPad y anuncia Windows para más adelante; GuitarraSC ya funciona en Windows. |
 
 No se copian marcas, gráficos, presets ni capturas de esas aplicaciones.
 
@@ -21,12 +21,14 @@ No se copian marcas, gráficos, presets ni capturas de esas aplicaciones.
 3. **El hilo de audio no reserva memoria, no espera candados y no lee archivos.** Las cadenas nuevas se construyen fuera, se publican con un puntero atómico y las viejas se destruyen en el hilo de mensajes.
 4. **Cambio de preset sin corte.** La cadena anterior deja de recibir señal y conserva las colas de delay y reverb mientras entra la nueva.
 5. **Suena sin descargas.** Los amplificadores y cabinas incluidos son modelos propios calculados en la aplicación. Las capturas NAM las agrega el usuario.
-6. **Presets en JSON**, uno por archivo, con cuatro escenas cada uno.
+6. **Presets en JSON**, uno por archivo, con ocho escenas cada uno. Los de la 0.1, con cuatro, se abren igual.
+7. **Dos caminos, no un grafo libre.** Separar y Unir van siempre por parejas y no se anidan, aunque puede haber varias parejas seguidas. Cubre dos amplis, cruce de bajo y mezcla en paralelo sin convertir la pedalera en un diagrama de cables.
+8. **El Igualador solo ecualiza.** Mide el balance por tercios de octava, de 63 Hz a 12,7 kHz, y lo corrige con filtros sin latencia. Lo medido se guarda en el preset.
 
 ## Cadena
 
 ```
-Entrada (canal, nivel, calibración dBu) → Puerta → [hasta 14 bloques en cualquier orden] → Salida (nivel, limitador)
+Entrada (canal, nivel, calibración dBu) → Puerta → [hasta 20 bloques, con tramos en dos caminos] → Salida (nivel, limitador)
                      └→ Afinador
 ```
 
@@ -36,9 +38,10 @@ Entrada (canal, nivel, calibración dBu) → Puerta → [hasta 14 bloques en cua
 | Ganancia | Boost, Overdrive, Distorsión, Fuzz, Captura NAM |
 | Amplificador | Amplificador propio con cuatro voces, Captura NAM |
 | Cabina | Cuatro cabinas propias, IR en WAV |
-| Tono | Ecualizador paramétrico, Wah |
-| Modulación | Chorus, Flanger, Phaser, Trémolo |
-| Tiempo | Delay, Reverb con brillo de octava |
+| Tono | Ecualizador paramétrico, Wah, Igualador |
+| Modulación | Chorus, Flanger, Phaser, Trémolo, Altavoz giratorio |
+| Tiempo | Delay, Reverb con brillo de octava, Sostener |
+| Caminos | Separar, Unir |
 | Afinación | Transpositor |
 
 ## Fases
@@ -54,14 +57,22 @@ Entrada (canal, nivel, calibración dBu) → Puerta → [hasta 14 bloques en cua
 
 Falta comprobar con una guitarra real: el tono de los presets de fábrica se niveló con mediciones y señal sintética, no de oído.
 
-### Fase 2. Con guitarra e interfaz reales
+### Fase 2. Directo (hecha en la versión 0.2.0)
+
+- Ocho escenas con nombre, copiar y vaciar escenas, y bloques que no cambian con ellas.
+- Pedalera de ocho pulsadores en modo Pedales, Escenas o Presets. MIDI por CC, nota y cambio de programa.
+- Dos caminos en paralelo con cruce de bandas, panorama, retardo y fase.
+- Igualador, Sostener, Altavoz giratorio, Trémolo al tempo y respuesta del pedal de volumen.
+- El parámetro Escena del VST3 pasó de 4 a 8 valores: en un proyecto de DAW hecho con la 0.1 hay que revisar su automatización.
+
+### Fase 3. Con guitarra e interfaz reales
 
 - Medir latencia de ida y vuelta por interfaz y ajustar los presets de fábrica de oído.
-- Rutas en paralelo con dos amplificadores.
-- Repertorios y enlace con LiveStageHost y SecuenciasSC.
+- Repertorio por canción con preset, tono, tempo y notas; metrónomo; y enlace con LiveStageHost y SecuenciasSC.
 - Deshacer y rehacer.
+- Protección ante sobrecarga: apagar el bloque más pesado antes de que el audio se corte.
 
-### Fase 3. Biblioteca en línea y práctica
+### Fase 4. Biblioteca en línea y práctica
 
 - Buscar y descargar desde TONE3000 dentro de la aplicación. Necesita registrar la app y aceptar sus condiciones de API.
 - Looper y pistas de acompañamiento.

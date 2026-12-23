@@ -89,7 +89,8 @@ void Block::run (Signal& s) noexcept
 
         bool stepped = false;
         for (size_t i = 0; i < type.params.size(); ++i)
-            if (type.params[i].stepped() && v[i] != param[i].load (std::memory_order_relaxed)) stepped = true;
+            if (type.params[i].stepped() && v[i] != param[i].load (std::memory_order_relaxed))
+            { if (type.params[i].live) v[i] = param[i].load (std::memory_order_relaxed); else stepped = true; }
         if (stepped && duck <= 0.0f)
         {
             for (size_t i = 0; i < type.params.size(); ++i)
