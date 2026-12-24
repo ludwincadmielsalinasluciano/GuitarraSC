@@ -1,4 +1,5 @@
 #include "MainView.h"
+#include "BrandMark.h"
 
 namespace gsc
 {
@@ -75,7 +76,7 @@ void MainView::resized()
     if (playing) { stage.setBounds (getLocalBounds()); return; }
 
     // Barra: marca, biblioteca y herramientas.
-    auto r = getLocalBounds(); auto top = r.removeFromTop (46).reduced (14, 7); logo = top.removeFromLeft (108); library.setBounds (top.removeFromLeft (108)); const auto tool = [&top] (Component& c, int w) { c.setBounds (top.removeFromRight (w)); top.removeFromRight (4); };
+    auto r = getLocalBounds(); auto top = r.removeFromTop (46).reduced (14, 7); logo = top.removeFromLeft (142); library.setBounds (top.removeFromLeft (108)); const auto tool = [&top] (Component& c, int w) { c.setBounds (top.removeFromRight (w)); top.removeFromRight (4); };
     if (audio) { tool (audioButton, 36); tool (record, record.getToggleState() ? 78 : 36); } tool (tune, 36); tool (save, 36); top.removeFromRight (6); tool (tempo, 88); headerBox = boardHead = banner = loadBox = {};
     if (current == Page::tuner) { tuner.setBounds (r); return; } if (current == Page::audio) { if (audio) audio->setBounds (r); return; }
 
@@ -104,7 +105,7 @@ void MainView::paint (Graphics& g)
     // Debajo de la cadena y del tempo se pasa por aquí treinta veces por segundo: solo se dibuja lo que cae en la zona que cambia.
     const auto sees = [&g] (Rectangle<int> r) { return g.clipRegionIntersects (r); };
     if (const auto top = Rectangle<float> (0, 0, (float) getWidth(), 46); sees (top.toNearestInt())) { g.setColour (colours::panel.withAlpha (0.62f)); g.fillRect (top); g.setColour (rig.engine.isRecording() ? colours::danger : stage::hairline); g.fillRect (top.withTop (45)); }
-    if (sees (logo)) { g.setFont (text (17, true)); g.setColour (Colours::white); g.drawText ("Guitarra", logo, Justification::centredLeft); g.setColour (colours::accent); g.drawText ("SC", logo.withTrimmedLeft (GlyphArrangement::getStringWidthInt (text (17, true), "Guitarra") + 1), Justification::centredLeft); }
+    if (sees (logo)) { auto name = logo; brand::draw (g, name.removeFromLeft (28).expanded (0, 2).toFloat()); name.removeFromLeft (8); g.setFont (text (17, true)); g.setColour (Colours::white); g.drawText ("Guitarra", name, Justification::centredLeft); g.setColour (colours::accent); g.drawText ("SC", name.withTrimmedLeft (GlyphArrangement::getStringWidthInt (text (17, true), "Guitarra") + 1), Justification::centredLeft); }
     if (messageTicks > 0) { const auto room = Rectangle<int>::leftTopRightBottom (library.getRight() + 14, 0, tempo.getX() - 12, 45); const int w = std::min (room.getWidth(), GlyphArrangement::getStringWidthInt (text (14), message) + 36); const auto pill = room.withSizeKeepingCentre (w, 30); stage::body (g, pill.toFloat(), 15, stage::control, false, colours::accent, 1.0f); g.setColour (Colours::white); g.setFont (text (14)); g.drawFittedText (message, pill.reduced (12, 0), Justification::centred, 1, 0.8f); }
     if (current != Page::rig) return;
     { const auto scene = rig.sceneName (rig.scene()); const auto area = Rectangle<int>::leftTopRightBottom (next.getRight() + 8, headerBox.getY(), scenes[0]->getX() - 10, headerBox.getBottom()); if (area.getWidth() > 44 && sees (area)) { g.setColour (colours::accent); g.setFont (text (15, true)); g.drawFittedText (scene, area, Justification::centredRight, 1, 0.75f); } }

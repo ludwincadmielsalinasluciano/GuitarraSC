@@ -1,6 +1,8 @@
 #include <windows.h>
+#define TEXTO_(x) #x
+#define TEXTO(x) TEXTO_(x)
 1 ICON "GuitarraSC.ico"
-VS_VERSION_INFO VERSIONINFO
+1 VERSIONINFO
 FILEVERSION GSC_RC_VERSION
 PRODUCTVERSION GSC_RC_VERSION
 FILEOS VOS_NT_WINDOWS32
@@ -10,7 +12,10 @@ BEGIN
   BEGIN
     BLOCK "0c0a04b0"
     BEGIN
+      VALUE "CompanyName", "Salinas Cadmiel"
       VALUE "FileDescription", "GuitarraSC"
+      VALUE "FileVersion", TEXTO(GSC_RC_TEXT)
+      VALUE "ProductVersion", TEXTO(GSC_RC_TEXT)
       VALUE "ProductName", "GuitarraSC"
       VALUE "OriginalFilename", "GuitarraSC.exe"
     END
