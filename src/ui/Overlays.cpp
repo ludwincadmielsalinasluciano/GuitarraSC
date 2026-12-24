@@ -17,11 +17,12 @@ const Note& TunerFeed::read()
     recent[(size_t) (count++ % 5)] = p.hz; auto sorted = recent; const int n = std::min (count, 5); std::sort (sorted.begin(), sorted.begin() + n); shownHz = sorted[(size_t) (n / 2)]; note = nearestNote (shownHz, reference); return note;
 }
 
-static Colour tuneColour (const Note& n, float cents) { return ! n.valid ? colours::faint : std::abs (cents) < 3 ? colours::good : colours::warn; }
+// Verde solo cuando está afinada; mientras no, blanco: la aguja ya dice hacia dónde.
+static Colour tuneColour (const Note& n, float cents) { return ! n.valid ? colours::faint : std::abs (cents) < 3 ? colours::good : Colours::white; }
 static void drawNeedle (Graphics& g, Rectangle<float> r, const Note& n, float cents)
 {
-    for (int i = -50; i <= 50; i += 5) { g.setColour (i == 0 ? colours::ivory : Colours::white.withAlpha (0.26f)); g.fillRect (Rectangle<float> (i == 0 ? 2.5f : 1.5f, r.getHeight() * (i == 0 ? 0.9f : i % 25 == 0 ? 0.6f : 0.35f)).withCentre ({ r.getCentreX() + r.getWidth() * (float) i / 100, r.getCentreY() })); }
-    if (n.valid) { const auto bar = Rectangle<float> (5, r.getHeight()).withCentre ({ r.getCentreX() + r.getWidth() * std::clamp (cents, -50.0f, 50.0f) / 100, r.getCentreY() }); bloom (g, bar.getCentre(), 34, 26, tuneColour (n, cents), 0.6f); halo (g, bar, 2.5f, tuneColour (n, cents), 9); g.setColour (tuneColour (n, cents).brighter (0.3f)); g.fillRoundedRectangle (bar, 2.5f); }
+    for (int i = -50; i <= 50; i += 5) { g.setColour (i == 0 ? Colours::white : colours::faint); g.fillRect (Rectangle<float> (i == 0 ? 2.5f : 1.5f, r.getHeight() * (i == 0 ? 0.9f : i % 25 == 0 ? 0.6f : 0.35f)).withCentre ({ r.getCentreX() + r.getWidth() * (float) i / 100, r.getCentreY() })); }
+    if (n.valid) { const auto bar = Rectangle<float> (5, r.getHeight()).withCentre ({ r.getCentreX() + r.getWidth() * std::clamp (cents, -50.0f, 50.0f) / 100, r.getCentreY() }); const auto c = tuneColour (n, cents); stage::glow (g, bar, 2.5f, c, 0.7f, 8); g.setColour (c); g.fillRoundedRectangle (bar, 2.5f); }
 }
 
 TunerPanel::TunerPanel (Rig& r, TunerFeed& f) : rig (r), feed (f)
@@ -35,19 +36,19 @@ void TunerPanel::poll() { note = feed.read(); smooth = note.valid ? smooth + 0.3
 void TunerPanel::resized() { auto r = getLocalBounds().reduced (32, 24); auto top = r.removeFromTop (34), bottom = r.removeFromBottom (34); close.setBounds (top.removeFromRight (90)); top.removeFromRight (8); mute.setBounds (top.removeFromRight (170)); down.setBounds (bottom.removeFromLeft (36)); bottom.removeFromLeft (112); up.setBounds (bottom.removeFromLeft (36)); }
 void TunerPanel::paint (Graphics& g)
 {
-    const auto all = getLocalBounds().toFloat().reduced (14, 10); const auto c = tuneColour (note, smooth); const bool tuned = note.valid && std::abs (smooth) < 3; glass (g, all, 20, note.valid ? c : Colours::white, tuned ? 0.9f : 0.5f);
-    if (note.valid) shine (g, all, 20, { all.getCentreX(), all.getBottom() }, all.getWidth() * 0.75f, all.getHeight() * 1.05f, c, tuned ? 0.42f : 0.16f);      // afinada, toda la sala se pone verde
+    const auto all = getLocalBounds().toFloat().reduced (14, 10); const auto c = tuneColour (note, smooth); const bool tuned = note.valid && std::abs (smooth) < 3; stage::pane (g, all, 20, tuned ? colours::good : stage::hairline);
+    if (note.valid) shine (g, all, 20, { all.getCentreX(), all.getBottom() }, all.getWidth() * 0.75f, all.getHeight() * 1.05f, c, tuned ? 0.30f : 0.05f);      // afinada, se enciende desde abajo
     g.setColour (colours::dim); g.setFont (caps (12)); g.drawText ("AFINADOR", getLocalBounds().reduced (34, 24).removeFromTop (34), Justification::centredLeft);
     // Arco de cien cents, cincuenta a cada lado.
-    auto r = all.reduced (30, 0).withTrimmedTop (62).withTrimmedBottom (64); constexpr float span = 1.05f; const float radius = std::min (r.getWidth() * 0.5f / std::sin (span), r.getHeight() * 0.86f), thick = std::max (9.0f, radius * 0.035f); const Point<float> o (r.getCentreX(), r.getY() + radius + thick + 16); const auto at = [&] (float cents) { return span * std::clamp (cents, -50.0f, 50.0f) / 50; };
-    { const auto mid = o.translated (0, -radius * 0.4f); bloom (g, mid, radius * 0.95f, radius * 0.75f, note.valid ? c : colours::accent, note.valid ? 0.24f : 0.12f); }
+    auto r = all.reduced (54, 0).withTrimmedTop (62).withTrimmedBottom (64); constexpr float span = 1.05f; const float radius = std::min (r.getWidth() * 0.5f / std::sin (span), r.getHeight() * 0.86f), thick = std::max (9.0f, radius * 0.035f); const Point<float> o (r.getCentreX(), r.getY() + radius + thick + 16); const auto at = [&] (float cents) { return span * std::clamp (cents, -50.0f, 50.0f) / 50; };
+    { const auto mid = o.translated (0, -radius * 0.4f); bloom (g, mid, radius * 0.95f, radius * 0.75f, note.valid ? c : colours::faint, tuned ? 0.18f : 0.06f); }
     const auto arc = [&] (float a, float b, Colour k) { Path p; p.addCentredArc (o.x, o.y, radius, radius, 0, a, b, true); g.setColour (k); g.strokePath (p, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::rounded)); };
-    arc (-span, span, Colours::white.withAlpha (0.08f)); arc (at (-3), at (3), colours::good.withAlpha (tuned ? 0.9f : 0.38f)); if (note.valid && ! tuned) arc (std::min (0.0f, at (smooth)), std::max (0.0f, at (smooth)), c.withAlpha (0.45f));
-    for (int i = -50; i <= 50; i += 5) { const bool main = i % 25 == 0; const float a = at ((float) i); g.setColour (i == 0 ? colours::ivory : main ? colours::dim : Colours::white.withAlpha (0.26f)); g.drawLine ({ o.getPointOnCircumference (radius - thick - 6, a), o.getPointOnCircumference (radius - thick - (i == 0 ? 34.0f : main ? 24.0f : 15.0f), a) }, i == 0 ? 3.0f : 1.6f); if (main) { g.setColour (colours::faint.brighter (0.2f)); g.setFont (text (13)); g.drawText ((i > 0 ? "+" : i < 0 ? u8 ("−") : String()) + String (std::abs (i)), Rectangle<float> (40, 18).withCentre (o.getPointOnCircumference (radius + thick + 9, a)), Justification::centred); } }
-    if (note.valid) { const float a = at (smooth); const auto tip = o.getPointOnCircumference (radius, a); bloom (g, tip, thick * 5.5f, thick * 5.5f, c, 0.75f); g.setColour (c); g.drawLine ({ tip, o.getPointOnCircumference (radius - thick - 40, a) }, 4.0f); g.fillEllipse (Rectangle<float> (thick * 2, thick * 2).withCentre (tip)); g.setColour (colours::stage); g.fillEllipse (Rectangle<float> (thick * 0.9f, thick * 0.9f).withCentre (tip)); }
+    arc (-span, span, stage::meterBlack); arc (at (-3), at (3), tuned ? colours::good : stage::mix (colours::panel, colours::good, 0.45f)); if (note.valid && ! tuned) arc (std::min (0.0f, at (smooth)), std::max (0.0f, at (smooth)), colours::faint);
+    for (int i = -50; i <= 50; i += 5) { const bool main = i % 25 == 0; const float a = at ((float) i); g.setColour (i == 0 ? Colours::white : main ? colours::dim : colours::faint); g.drawLine ({ o.getPointOnCircumference (radius - thick - 6, a), o.getPointOnCircumference (radius - thick - (i == 0 ? 34.0f : main ? 24.0f : 15.0f), a) }, i == 0 ? 3.0f : 1.6f); if (main) { g.setColour (colours::dim); g.setFont (text (13)); g.drawText ((i > 0 ? "+" : i < 0 ? u8 ("−") : String()) + String (std::abs (i)), Rectangle<float> (40, 18).withCentre (o.getPointOnCircumference (radius + thick + 9, a)), Justification::centred); } }
+    if (note.valid) { const float a = at (smooth); const auto tip = o.getPointOnCircumference (radius, a); bloom (g, tip, thick * 5.5f, thick * 5.5f, c, tuned ? 0.60f : 0.22f); g.setColour (c); g.drawLine ({ tip, o.getPointOnCircumference (radius - thick - 40, a) }, 4.0f); g.fillEllipse (Rectangle<float> (thick * 2, thick * 2).withCentre (tip)); g.setColour (colours::canvas); g.fillEllipse (Rectangle<float> (thick * 0.9f, thick * 0.9f).withCentre (tip)); }
 
     const float size = std::min (170.0f, radius * 0.5f); auto word = Rectangle<float> (r.getWidth(), size * 1.1f).withCentre ({ o.x, o.y - radius * 0.42f }); g.setColour (note.valid ? c : colours::dim); g.setFont (note.valid ? title (size) : text (24, true)); g.drawText (note.valid ? note.name : u8 ("Toca una cuerda"), word, Justification::centred);
-    if (! note.valid) { word = {}; } else { const float w = GlyphArrangement::getStringWidth (title (size), note.name); g.setColour (colours::faint.brighter (0.2f)); g.setFont (text (size * 0.24f, true)); g.drawText (String (note.octave), Rectangle<float> (o.x + w * 0.5f + 6, word.getBottom() - size * 0.42f, 50, size * 0.3f), Justification::centredLeft);
+    if (! note.valid) { word = {}; } else { const float w = GlyphArrangement::getStringWidth (title (size), note.name); g.setColour (colours::dim); g.setFont (text (size * 0.24f, true)); g.drawText (String (note.octave), Rectangle<float> (o.x + w * 0.5f + 6, word.getBottom() - size * 0.42f, 50, size * 0.3f), Justification::centredLeft);
         g.setColour (c); g.setFont (text (18, true)); g.drawText (tuned ? "Afinada" : smooth < 0 ? "Aprieta la cuerda" : "Afloja la cuerda", Rectangle<float> (r.getWidth(), 26).withCentre ({ o.x, word.getBottom() + 14 }), Justification::centred); }
     auto foot = getLocalBounds().reduced (34, 24).removeFromBottom (34); if (note.valid) { g.setColour (c); g.setFont (text (24, true)); g.drawText ((smooth > 0.05f ? "+" : smooth < -0.05f ? u8 ("−") : String()) + String (std::abs (smooth), 1) + " cents", foot, Justification::centred); g.setColour (colours::dim); g.setFont (text (17)); g.drawText (String (feed.hz(), 1) + " Hz", foot, Justification::centredRight); }
     g.setColour (colours::ivory); g.setFont (text (15, true)); g.drawText ("La = " + String (roundToInt (feed.reference)) + " Hz", Rectangle<int>::leftTopRightBottom (down.getRight(), down.getY(), up.getX(), up.getBottom()), Justification::centred);
@@ -56,22 +57,21 @@ void TunerPanel::paint (Graphics& g)
 // ------------------------------------------------------------------------------------------- En vivo
 StageView::StageView (Rig& r, TunerFeed& f) : board (r, true), rig (r), feed (f), modes (r)
 {
-    previous.onClick = [this] { rig.step (-1); }; next.onClick = [this] { rig.step (1); }; key = sceneColour (rig.scene()); setOpaque (true); exit.onClick = [this] { if (onClose) onClose(); }; silent.lit = colours::warn; silent.setToggleState (true, dontSendNotification); silent.onClick = [this] { rig.engine.outputMute = false; silent.setVisible (false); };
+    previous.onClick = [this] { rig.step (-1); }; next.onClick = [this] { rig.step (1); }; setOpaque (true); exit.onClick = [this] { if (onClose) onClose(); }; silent.lit = colours::muted; silent.setToggleState (true, dontSendNotification); silent.onClick = [this] { rig.engine.outputMute = false; silent.setVisible (false); };
     for (Component* b : std::initializer_list<Component*> { &previous, &next, &exit, &modes, &board, &in, &outL, &outR }) addAndMakeVisible (b); addChildComponent (silent); in.horizontal = outL.horizontal = outR.horizontal = true;
 }
 void StageView::refresh() { modes.refresh(); silent.setVisible (rig.engine.outputMute); resized(); board.repaint(); repaint(); }
 void StageView::poll()
 {
     auto& e = rig.engine; in.set (e.inputPeak); outL.set (e.outputPeakL); outR.set (e.outputPeakR); board.poll(); const auto old = note; note = feed.read(); if (silent.isVisible() != e.outputMute.load()) silent.setVisible (e.outputMute);
-    if (const auto want = sceneColour (rig.scene()); key != want) { const auto next_ = calm() ? want : key.interpolatedWith (want, 0.45f); key = next_ == key || std::abs (next_.getHue() - want.getHue()) < 0.01f ? want : next_; repaint(); }
     std::vector<float> now; for (auto& s : rig.slots()) now.push_back (s.block->on ? 1.0f : 0.0f);
     if (now != seen) { seen = std::move (now); repaint(); } else if (old.valid != note.valid || (note.valid && (old.name != note.name || std::abs (old.cents - note.cents) > 0.5f))) repaint (needle.expanded (70, 12));
 }
 // Lo que viene al avanzar: la siguiente escena en uso o, si no hay más, el preset siguiente.
 String StageView::following() const
 {
-    if (rig.footMode() != FootMode::presets) for (int i = rig.scene() + 1; i < kScenes; ++i) if (rig.sceneUsed (i)) return Rig::sceneTag (i) + " " + (rig.sceneName (i).isNotEmpty() ? rig.sceneName (i) : "Escena " + Rig::sceneTag (i));
-    const auto& list = rig.presets(); if (list.empty()) return {}; const int k = (rig.currentIndex() + 1) % (int) list.size(); return presetCode (k) + " " + list[(size_t) k].name;
+    if (const int i = nextScene (rig); i >= 0 && rig.footMode() != FootMode::presets) return Rig::sceneTag (i) + " " + (rig.sceneName (i).isNotEmpty() ? rig.sceneName (i) : "Escena " + Rig::sceneTag (i));
+    const int k = nextPreset (rig); return k < 0 ? String() : presetCode (k) + " " + rig.presets()[(size_t) k].name;
 }
 void StageView::resized()
 {
@@ -84,18 +84,18 @@ void StageView::resized()
 }
 void StageView::paint (Graphics& g)
 {
-    backdrop.paint (g, getLocalBounds(), key, modeColour (rig.footMode()), 1.25f); const auto scene = rig.sceneName (rig.scene()); const bool named = scene.isNotEmpty() && rig.footMode() != FootMode::presets; const auto code = presetCode (rig.currentIndex()), preset = rig.name() + (rig.isModified() ? " *" : "");
+    backdrop.paint (g, getLocalBounds()); const auto scene = rig.sceneName (rig.scene()); const bool named = scene.isNotEmpty() && rig.footMode() != FootMode::presets; const auto code = presetCode (rig.currentIndex()), preset = rig.name() + (rig.isModified() ? " *" : "");
     // Arriba, en pequeño, el preset; en grande, la escena si tiene nombre.
-    auto s = small; const auto tag = s.removeFromLeft (74).toFloat().withSizeKeepingCentre (74, 22); halo (g, tag, 11, colours::good.withAlpha (0.7f), 9); g.setColour (colours::good); g.fillRoundedRectangle (tag, 11); g.setColour (colours::deck); g.setFont (caps (11.5f)); g.drawText ("EN VIVO", tag, Justification::centred); s.removeFromLeft (14);
+    auto s = small; const auto tag = s.removeFromLeft (74).toFloat().withSizeKeepingCentre (74, 22); stage::body (g, tag, 11, colours::accent, true, colours::accent); g.setColour (stage::inkOn (colours::accent)); g.setFont (caps (11.5f)); g.drawText ("EN VIVO", tag, Justification::centred); s.removeFromLeft (14);
     g.setColour (colours::dim); g.setFont (text (16)); g.drawText ((named ? code + "   " + preset : "Escena " + Rig::sceneTag (rig.scene()) + (scene.isNotEmpty() ? u8 (" · ") + scene : String())), s, Justification::centredLeft, true);
-    auto big = large.toFloat(); const float size = std::min (64.0f, big.getHeight() * 0.8f); const auto next_ = "Sigue  " + following(); const auto after = big.removeFromRight (std::min (big.getWidth() * 0.34f, GlyphArrangement::getStringWidth (text (17), next_) + 12)); if (! silent.isVisible()) { g.setColour (colours::faint.brighter (0.25f)); g.setFont (text (17)); fitText (g, next_, after, Justification::centredRight); }
-    const auto lead = named ? Rig::sceneTag (rig.scene()) : code; g.setFont (title (size * 0.86f)); g.setColour (key.interpolatedWith (Colours::white, 0.2f)); const float lw = GlyphArrangement::getStringWidth (title (size * 0.86f), lead) + size * 0.32f; g.drawText (lead, big.removeFromLeft (lw), Justification::centredLeft);
+    auto big = large.toFloat(); const float size = std::min (64.0f, big.getHeight() * 0.8f); const auto next_ = "Sigue  " + following(); const auto after = big.removeFromRight (std::min (big.getWidth() * 0.34f, GlyphArrangement::getStringWidth (text (17, true), next_) + 12)); if (! silent.isVisible()) { g.setColour (colours::next); g.setFont (text (17, true)); fitText (g, next_, after, Justification::centredRight); }
+    const auto lead = named ? Rig::sceneTag (rig.scene()) : code; g.setFont (title (size * 0.86f)); g.setColour (named ? colours::accent : colours::good); const float lw = GlyphArrangement::getStringWidth (title (size * 0.86f), lead) + size * 0.32f; g.drawText (lead, big.removeFromLeft (lw), Justification::centredLeft);
     g.setColour (Colours::white); g.setFont (title (size)); fitText (g, named ? scene : preset, big, Justification::centredLeft);
     if (note.valid) { g.setColour (tuneColour (note, note.cents)); g.setFont (text (22, true)); g.drawText (note.name, needle.withX (needle.getX() - 58).withWidth (50).expanded (0, 6), Justification::centredRight); drawNeedle (g, needle.toFloat(), note, note.cents); }
     for (auto& [uid, r] : chips) if (auto* x = rig.find (uid))
     {
-        const bool on = x->block->on; const auto c = glow (*x->type); glass (g, r, r.getHeight() * 0.5f, on ? c : Colours::white, on ? 1.5f : 0.35f); auto t = r.reduced (11, 0); const auto dot = t.removeFromLeft (7).withSizeKeepingCentre (7, 7); if (on) bloom (g, dot.getCentre(), 13, 13, c, 0.8f); g.setColour (on ? c.interpolatedWith (Colours::white, 0.3f) : colours::faint.withAlpha (0.6f)); g.fillEllipse (dot); t.removeFromLeft (7);
-        g.setColour (on ? colours::ivory : colours::faint.brighter (0.15f)); g.setFont (text (13, true)); fitText (g, x->type->role == Role::join ? String ("Camino B") : u8 (x->type->shortName), t, Justification::centredLeft);
+        const bool on = x->block->on; const auto c = glow (*x->type); stage::body (g, r, r.getHeight() * 0.5f, on ? c : stage::control, on, on ? c : stage::mix (colours::line, c, 0.55f));
+        g.setColour (on ? stage::inkOn (c) : colours::dim); g.setFont (text (13.5f, true)); fitText (g, x->type->role == Role::join ? String ("Camino B") : u8 (x->type->shortName), r.reduced (9, 0), Justification::centred);
     }
 }
 void StageView::mouseDown (const MouseEvent& e) { for (auto& [uid, r] : chips) if (r.contains (e.position)) if (auto* s = rig.find (uid)) { rig.setOn (uid, ! s->block->on); repaint(); return; } }
@@ -130,9 +130,9 @@ void AudioPanel::resized()
 }
 void AudioPanel::paint (Graphics& g)
 {
-    const auto pane = box.toFloat(); g.setColour (colours::deck.withAlpha (0.45f)); g.fillRoundedRectangle (pane, 20); glass (g, pane, 20, Colours::white, 0.7f); auto r = box.reduced (26, 0); g.setColour (Colours::white.withAlpha (0.08f)); g.fillRect (box.getX() + 1, box.getY() + 57, box.getWidth() - 2, 1);
-    g.setColour (colours::ivory); g.setFont (text (18, true)); g.drawText ("Audio y MIDI", r.removeFromTop (58), Justification::centredLeft); g.setColour (colours::dim); g.setFont (text (14)); g.drawFittedText (status, r.removeFromTop (40), Justification::centredLeft, 1);
-    { auto s = screen.withTrimmedRight (110); g.setColour (Colours::white.withAlpha (0.08f)); g.fillRect (screen.withHeight (1).withTrimmedRight (14)); s.removeFromTop (8); g.setColour (colours::ivory); g.setFont (text (14.5f, true)); g.drawText ("Luces en movimiento", s.removeFromTop (22), Justification::centredLeft); g.setColour (colours::dim); g.setFont (text (13)); g.drawFittedText (u8 ("El pulso del tempo y la señal que recorre el cable."), s.removeFromTop (20), Justification::centredLeft, 1, 0.8f); }
-    auto right = midi; g.setColour (Colours::white.withAlpha (0.08f)); g.fillRect (midi.getX() - 14, midi.getY(), 1, midi.getHeight()); g.setColour (colours::dim); g.setFont (caps (11.5f)); g.drawText ("PEDALERA MIDI", right.removeFromTop (22), Justification::centredLeft); g.setFont (text (13)); g.drawFittedText (u8 ("Pulsa una acción y pisa el pedal: vale un CC, una nota o un cambio de programa (PC). Los pulsadores mueven pedales, escenas o presets según el modo de la pedalera. Un PC sin asignar elige el preset con ese número."), right.removeFromTop (74), Justification::topLeft, 5, 0.85f);
+    const auto pane = box.toFloat(); stage::pane (g, pane, 20); auto r = box.reduced (26, 0); g.setColour (stage::hairline); g.fillRect (box.getX() + 1, box.getY() + 57, box.getWidth() - 2, 1);
+    g.setColour (Colours::white); g.setFont (text (18, true)); g.drawText ("Audio y MIDI", r.removeFromTop (58), Justification::centredLeft); g.setColour (colours::dim); g.setFont (text (14)); g.drawFittedText (status, r.removeFromTop (40), Justification::centredLeft, 1);
+    { auto s = screen.withTrimmedRight (110); g.setColour (stage::hairline); g.fillRect (screen.withHeight (1).withTrimmedRight (14)); s.removeFromTop (8); g.setColour (colours::ivory); g.setFont (text (14.5f, true)); g.drawText ("Luces en movimiento", s.removeFromTop (22), Justification::centredLeft); g.setColour (colours::dim); g.setFont (text (13)); g.drawFittedText (u8 ("El pulso del tempo y la señal que recorre el cable."), s.removeFromTop (20), Justification::centredLeft, 1, 0.8f); }
+    auto right = midi; g.setColour (stage::hairline); g.fillRect (midi.getX() - 14, midi.getY(), 1, midi.getHeight()); g.setColour (colours::dim); g.setFont (caps (11.5f)); g.drawText ("PEDALERA MIDI", right.removeFromTop (22), Justification::centredLeft); g.setFont (text (13)); g.drawFittedText (u8 ("Pulsa una acción y pisa el pedal: vale un CC, una nota o un cambio de programa (PC). Los pulsadores mueven pedales, escenas o presets según el modo de la pedalera. Un PC sin asignar elige el preset con ese número."), right.removeFromTop (74), Justification::topLeft, 5, 0.85f);
 }
 } // namespace gsc

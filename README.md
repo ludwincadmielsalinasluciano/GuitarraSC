@@ -30,15 +30,26 @@ Procesador de guitarra y bajo para Windows. Carga capturas de [Neural Amp Modele
 
 ### Qué dicen las luces
 
+Los colores son los mismos de SecuenciasSC, LiveStageHost y MonitoreoSC, y cada uno significa una sola cosa. Lo encendido se llena de color con el texto en negro; lo apagado queda gris, con el color solo en el borde o en la franja.
+
+| Color | Qué indica |
+|---|---|
+| Verde | Lo que suena: el preset activo, la salida y el nivel. En el afinador, la cuerda está afinada |
+| Cian | Lo elegido o encendido: la escena activa, el aparato que tienes abierto y los botones pulsados |
+| Ámbar | Lo que sigue: la próxima escena o el próximo preset |
+| Magenta | El tempo, que late al ritmo |
+| Rojo | La señal satura, la entrada está apagada o se está grabando |
+| Lima | El canal de la guitarra |
+| Gris claro en **Silenciar** | La salida está cortada |
+
 | Luz | Qué indica |
 |---|---|
-| Color de la sala | La escena activa. El segundo color es el del aparato que estás editando o el del modo de la pedalera |
-| Resplandor de un aparato | Está encendido y crece con la señal. Los apagados quedan en penumbra |
+| Resplandor al pie de un aparato | Está encendido y crece con la señal. Los apagados quedan en penumbra |
 | Cable | Hasta dónde llega el sonido y con cuánta fuerza. Toma el color del último aparato que lo cambió |
-| Foco y borde blancos | El aparato que tienes abierto |
 | Cuadros de color en los pulsadores y en la biblioteca | Los bloques de esa escena o de ese preset. Los apagados se ven grises |
-| Rojo en la entrada o la salida | La señal satura, o la entrada está apagada. Ámbar en la salida: está en silencio |
-| Afinador en verde | La cuerda está afinada |
+| Medidores | Verde, amarillo y, en los últimos 3 dB, rojo |
+
+La ventana se ajusta sola: se puede encoger hasta 728 x 462, y en un monitor grande crecen la letra y los controles. En una pantalla vertical los pulsadores pasan a dos columnas.
 
 El punto junto al tempo parpadea al ritmo. Para dejar quietos ese punto y los destellos del cable, apaga **Luces en movimiento** en **Audio y MIDI**.
 
@@ -47,7 +58,7 @@ El punto junto al tempo parpadea al ritmo. Para dejar quietos ese punto y los de
 1. Conecta la guitarra a tu interfaz y ponte audífonos.
 2. Abre `GuitarraSC.exe` y entra en **Audio y MIDI**, el último botón de arriba a la derecha. Elige tu interfaz, con ASIO si tiene controlador propio, y un bloque de 64 o 128 muestras.
 3. Vuelve y pulsa **Activar entrada**. Arranca apagada para que el micrófono del portátil no acople. También se apaga sola si la interfaz se desconecta.
-4. Haz clic en **Entrada** y ajusta la ganancia: tocando fuerte, el medidor debe quedar en verde o ámbar.
+4. Haz clic en **Entrada** y ajusta la ganancia: tocando fuerte, el medidor debe quedar en verde o amarillo.
 
 Para usar capturas, pulsa **TONE3000** en la pestaña NAM, descarga archivos `.nam` y arrástralos a la ventana. Si la captura ya incluye cabina, apaga el bloque Cabina.
 
@@ -124,6 +135,20 @@ El resultado es `build\GuitarraSC.exe` y `build\GuitarraSC.vst3`. Con `.\build.p
 | pedalera | Ocho escenas, modos de los pulsadores, MIDI por nota y PC, y presets de la 0.1 |
 | interfaz | Teclas, arrastres y paneles. Dibuja las pantallas en `build/capturas` |
 | vst3 | Carga el plugin como un DAW, automatiza, guarda su estado y abre su ventana |
+
+Para revisar el aspecto sin abrir la aplicación hay dos herramientas que no forman parte de las pruebas:
+
+```powershell
+.\build\gsc_tests.exe vistas build\vistas
+```
+
+Dibuja la ventana en seis tamaños: portátil al 125 %, monitor, ventana chica, monitor grande, ultraancho y vertical. Con el nombre de un tamaño al final dibuja solo ese.
+
+```powershell
+.\build\gsc_tests.exe cpu 10
+```
+
+Abre la ventana en la pantalla principal y mide cuánto procesador gasta en dibujarse.
 
 ### Modos de consola
 

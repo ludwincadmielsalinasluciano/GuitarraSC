@@ -5,24 +5,27 @@
 
 namespace gsc
 {
+// La paleta de la casa (StageStyle.h) con los nombres de esta app.
 namespace colours
 {
-const juce::Colour stage   { 0xff0e121b },   // la sala, arriba
-                   deck    { 0xff06080d },   // la sala, abajo, y los huecos oscuros
-                   panel   { 0xff141925 },   // menús y diálogos, que no tienen luz detrás
-                   raised  { 0xff1f2535 },
-                   line    { 0xff30374a },
-                   ivory   { 0xfff3f5fb },   // texto
-                   dim     { 0xffb0b7c8 },
-                   faint   { 0xff7c8499 },
-                   accent  { 0xffb4caff },   // luz fría: lo activado y lo elegido. El color queda para escenas y bloques
-                   chosen  { 0xff2b3550 },   // relleno de lo elegido
-                   good    { 0xff86dca0 },
-                   warn    { 0xfff0b35a },
-                   danger  { 0xffef6a6a },
+const juce::Colour canvas  { stage::canvas },          // fondo de la ventana
+                   deck    { stage::well },            // huecos oscuros
+                   panel   { stage::panel },           // menús y diálogos, siempre opacos
+                   raised  { stage::panelRaised },
+                   line    { stage::controlBorder },
+                   ivory   { stage::text },            // texto
+                   dim     { stage::textSecondary },
+                   faint   { stage::offText },         // lo apagado o vacío
+                   accent  { stage::active },          // cian: lo elegido y lo encendido
+                   good    { stage::playing },         // verde: lo que suena
+                   next    { stage::next },            // ámbar: lo que sigue
+                   beat    { stage::click },           // magenta: el tempo
+                   muted   { stage::muted },           // «silenciar» pulsado: claro y sin color
+                   danger  { stage::alert },           // rojo: satura, falta algo o está parado
+                   guitar  { stage::track::guitar },   // lima: la guitarra, igual que en SecuenciasSC
                    // Solo para los aparatos dibujados.
-                   silk    { 0xffefe9db },   // serigrafía
-                   lamp    { 0xffffb03a };   // piloto ámbar
+                   silk    { 0xffefe9db },             // serigrafía
+                   lamp    { 0xffffb03a };             // piloto ámbar
 }
 
 juce::Font label (float height, bool bold = false);    // serigrafía de equipo, solo en los aparatos
@@ -34,17 +37,13 @@ void setKeyboardNavigation (bool);
 juce::String upper (const juce::String&);              // mayúsculas también para á, é, í, ó, ú, ü y ñ
 juce::Colour enamel (const BlockType&);                // color de carcasa de cada bloque
 juce::Colour glow (const BlockType&);                  // el mismo color, vivo, para usarlo sobre negro
-juce::Colour sceneColour (int);
-juce::Colour modeColour (FootMode);
 const char* modeName (FootMode);
 juce::String presetCode (int index);                   // 1A a 1H, 2A…: banco y pulsador
 juce::String formatValue (const ParamInfo&, float);
 double parseValue (const ParamInfo&, const juce::String&);
 float proportion (const ParamInfo&, float value);      // posición de la perilla, de 0 a 1
 void fitText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Justification, int lines = 1);
-void card (juce::Graphics&, juce::Rectangle<float>, juce::Colour fill = colours::panel, juce::Colour border = colours::line, float radius = 10);
 void halo (juce::Graphics&, juce::Rectangle<float>, float radius, juce::Colour, float reach = 9);
-void dashed (juce::Graphics&, juce::Rectangle<float>, float radius, juce::Colour);
 
 class Look final : public juce::LookAndFeel_V4
 {
@@ -62,6 +61,7 @@ public:
     juce::Font getAlertWindowFont() override { return text (15.0f); }
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
     void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
+    void positionComboBoxText (juce::ComboBox& c, juce::Label& l) override { l.setBounds (8, 1, c.getWidth() - 36, c.getHeight() - 2); l.setFont (getComboBoxFont (c)); }
     void drawPopupMenuBackground (juce::Graphics&, int, int) override;
     void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>&, bool, bool, bool, bool, bool, const juce::String&, const juce::String&, const juce::Drawable*, const juce::Colour*) override;
     int getPopupMenuBorderSize() override { return 6; }
@@ -69,6 +69,8 @@ public:
     void drawAlertBox (juce::Graphics&, juce::AlertWindow&, const juce::Rectangle<int>&, juce::TextLayout&) override;
     void fillTextEditorBackground (juce::Graphics&, int, int, juce::TextEditor&) override;
     void drawTextEditorOutline (juce::Graphics&, int, int, juce::TextEditor&) override;
+    void drawTickBox (juce::Graphics&, juce::Component&, float, float, float, float, bool, bool, bool, bool) override;
+    void drawLevelMeter (juce::Graphics& g, int w, int h, float level) override { stage::ledMeter (g, juce::Rectangle<int> (w, h).toFloat(), true, level, 0); }
     void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int, int, int, int, bool, int, int, bool, bool) override;
     int getDefaultScrollbarWidth() override { return 10; }
 };
@@ -81,7 +83,7 @@ void drawDial (juce::Graphics&, juce::Rectangle<float>, float t, float origin, j
 enum class Icon { none, library, save, tuner, record, audio, live, chevronDown, chevronUp, left, right, more, close, copy, remove, power };
 juce::Path iconPath (Icon, juce::Rectangle<float>);
 
-// Botón de cristal, con texto, icono o los dos. Activado se enciende por dentro con su color.
+// Botón de cristal, con texto, icono o los dos. Activado se llena de su color, con el texto en negro.
 class BarButton final : public juce::Button
 {
 public:

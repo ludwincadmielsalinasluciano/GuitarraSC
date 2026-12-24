@@ -8,7 +8,7 @@ Browser::Browser (Rig& r) : rig (r)
 {
     int i = 0; for (auto* n : { "Presets", "NAM", "IR", "Bloques" }) { auto* b = tabs.add (new BarButton (n)); b->quiet = true; b->size = 13; b->onClick = [this, i] { setTab (i); }; addAndMakeVisible (b); ++i; }
     tabs[2]->setTooltip (u8 ("Respuestas de cabina (WAV)"));
-    search.setFont (text (14)); search.setTextToShowWhenEmpty ("Buscar", colours::faint); search.setIndents (10, 7); search.onTextChange = [this] { refresh(); }; search.setTitle ("Buscar"); addAndMakeVisible (search);
+    search.setFont (text (14)); search.setTextToShowWhenEmpty ("Buscar", colours::dim); search.setIndents (14, 7); search.onTextChange = [this] { refresh(); }; search.setTitle ("Buscar"); addAndMakeVisible (search);
     close.quiet = true; close.size = 13; close.onClick = [this] { if (onClose) onClose(); }; addAndMakeVisible (close); list.setModel (this); list.setTitle ("Biblioteca"); list.addMouseListener (this, true); addAndMakeVisible (list);
     for (auto* b : { &first, &second }) { b->size = 13.5f; addAndMakeVisible (b); }
     setTab (tabPresets);
@@ -54,8 +54,8 @@ const Image& Browser::picture (const BlockType& t)
 }
 void Browser::paint (Graphics& g)
 {
-    g.fillAll (colours::deck.withAlpha (0.36f)); g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.045f), 0, 0, Colours::white.withAlpha (0.012f), 0, (float) getHeight(), false)); g.fillAll(); g.setColour (Colours::white.withAlpha (0.09f)); g.fillRect (getWidth() - 1, 0, 1, getHeight()); g.setColour (colours::dim); g.setFont (caps (12)); g.drawText ("BIBLIOTECA", 14, 0, 160, 44, Justification::centredLeft);
-    inset (g, tabs[0]->getBounds().getUnion (tabs[3]->getBounds()).toFloat().expanded (3), 11);
+    g.setGradientFill (ColourGradient (colours::raised.withAlpha (0.72f), 0, 0, colours::panel.withAlpha (0.78f), 0, (float) getHeight(), false)); g.fillAll(); g.setColour (stage::hairline); g.fillRect (getWidth() - 1, 0, 1, getHeight()); g.setColour (colours::dim); g.setFont (caps (12)); g.drawText ("BIBLIOTECA", 14, 0, 160, 44, Justification::centredLeft);
+    inset (g, tabs[0]->getBounds().getUnion (tabs[3]->getBounds()).toFloat().expanded (3), 18, colours::line);
     if (! rows.empty()) return; g.setColour (colours::dim); g.setFont (text (14)); const auto r = list.getBounds().reduced (10).withHeight (120);
     g.drawFittedText (search.getText().isNotEmpty() ? u8 ("Nada coincide con la búsqueda") : tab == tabNam ? u8 ("Aún no tienes capturas. Descarga archivos .nam de TONE3000 y arrástralos a esta ventana.") : u8 ("Aún no tienes respuestas de cabina. Arrastra archivos WAV a esta ventana."), r, Justification::topLeft, 6);
 }
@@ -69,19 +69,20 @@ void Browser::resized()
 void Browser::paintListBoxItem (int i, Graphics& g, int w, int h, bool)
 {
     if (! isPositiveAndBelow (i, (int) rows.size())) return; const auto& r = rows[(size_t) i];
-    if (r.header) { g.setColour (colours::faint.brighter (0.2f)); g.setFont (caps (11.5f)); const auto t = upper (r.text); const int tw = std::min (w - 20, GlyphArrangement::getStringWidthInt (caps (11.5f), t) + 6); g.drawText (t, 6, h - 24, tw, 18, Justification::centredLeft); g.setColour (Colours::white.withAlpha (0.09f)); g.fillRect (tw + 12, h - 15, std::max (0, w - tw - 18), 1); return; }
+    if (r.header) { g.setColour (colours::dim); g.setFont (caps (11.5f)); const auto t = upper (r.text); const int tw = std::min (w - 20, GlyphArrangement::getStringWidthInt (caps (11.5f), t) + 6); g.drawText (t, 6, h - 24, tw, 18, Justification::centredLeft); g.setColour (stage::hairline); g.fillRect (tw + 12, h - 15, std::max (0, w - tw - 18), 1); return; }
     bool active = tab == tabPresets && r.index == rig.currentIndex(); if (r.file != File()) for (auto& s : rig.slots()) active |= s.file.isNotEmpty() && rig.resolve (s.file) == r.file;
-    auto a = Rectangle<int> (w, h).reduced (2, 1); const auto key = sceneColour (rig.scene()); if (active) { const auto b = a.toFloat(); glass (g, b, 10, key, 1.2f); shine (g, b, 10, { b.getX(), b.getCentreY() }, b.getWidth() * 0.7f, b.getHeight() * 1.4f, key, 0.26f); ledBar (g, Rectangle<float> (3, b.getHeight() - 18).withCentre ({ b.getX() + 6, b.getCentreY() }), key, 1); } else if (i == hovered) { g.setColour (Colours::white.withAlpha (0.055f)); g.fillRoundedRectangle (a.toFloat(), 10); }
+    auto a = Rectangle<int> (w, h).reduced (2, 1); const auto key = tab == tabPresets ? colours::good : colours::accent;      // el preset suena; el archivo está elegido
+    if (active) stage::body (g, a.toFloat(), 12, stage::mix (colours::panel, key, 0.17f), false, key, 1.0f); else if (i == hovered) stage::body (g, a.toFloat(), 12, stage::control, false, colours::line, 0.7f);
     a = Rectangle<int> (w, h).reduced (14, 0).withTrimmedRight (-4); const auto name = r.text + (active && tab == tabPresets && rig.isModified() ? " *" : "");
     if (r.type != nullptr)
     {
         const auto& p = picture (*r.type); g.drawImage (p, a.removeFromLeft (46).toFloat().withSizeKeepingCentre ((float) p.getWidth() * 0.5f, (float) p.getHeight() * 0.5f)); a.removeFromLeft (10); auto t = a.withSizeKeepingCentre (a.getWidth(), 38);
-        g.setColour (colours::ivory); g.setFont (text (14.5f, true)); g.drawText (name, t.removeFromTop (20), Justification::centredLeft, true); g.setColour (colours::faint.brighter (0.2f)); g.setFont (text (12)); g.drawText (r.detail, t, Justification::centredLeft, true); return;
+        g.setColour (colours::ivory); g.setFont (text (14.5f, true)); g.drawText (name, t.removeFromTop (20), Justification::centredLeft, true); g.setColour (colours::dim); g.setFont (text (12)); g.drawText (r.detail, t, Justification::centredLeft, true); return;
     }
     if (tab != tabPresets) { g.setColour (active ? colours::accent : colours::ivory); g.setFont (text (14, active)); g.drawText (name, a, Justification::centredLeft, true); return; }
-    g.setColour (active ? key : colours::faint.brighter (0.2f)); g.setFont (text (13.5f, true)); g.drawText (r.detail, a.removeFromLeft (34), Justification::centredLeft);
-    if (active) { const auto tag = a.removeFromRight (66).toFloat().withSizeKeepingCentre (62, 18); g.setColour (key.withAlpha (0.16f)); g.fillRoundedRectangle (tag, 9); g.setColour (key.interpolatedWith (Colours::white, 0.35f)); g.setFont (caps (9.5f)); g.drawText ("SONANDO", tag, Justification::centred); a.removeFromRight (6); }
-    auto t = a.withSizeKeepingCentre (a.getWidth(), 34); g.setColour (colours::ivory); g.setFont (text (14.5f, true)); g.drawText (name, t.removeFromTop (21), Justification::centredLeft, true);
+    g.setColour (active ? key : colours::dim); g.setFont (text (13.5f, true)); g.drawText (r.detail, a.removeFromLeft (34), Justification::centredLeft);
+    if (active) { const auto tag = a.removeFromRight (72).toFloat().withSizeKeepingCentre (70, 20); stage::body (g, tag, 10, key, true, key); g.setColour (stage::inkOn (key)); g.setFont (text (12, true)); g.drawText ("Sonando", tag, Justification::centred); a.removeFromRight (6); }
+    auto t = a.withSizeKeepingCentre (a.getWidth(), 34); g.setColour (active ? Colours::white : colours::ivory); g.setFont (text (14.5f, true)); g.drawText (name, t.removeFromTop (21), Justification::centredLeft, true);
     lights (g, t.toFloat().withTrimmedTop (3).withHeight (8), r.blocks, 7);
 }
 String Browser::getTooltipForRow (int i)
@@ -102,7 +103,7 @@ void Browser::listBoxItemClicked (int i, const MouseEvent& e)
         else { m.addItem (u8 ("Mostrar en la carpeta"), [f = p.file] { f.revealToUser(); }); m.addItem ("Enviar a la papelera", [this, k = r.index] { rig.deletePreset (k); }); }
     }
     else if (r.file != File()) { m.addItem ("Mostrar en la carpeta", [f = r.file] { f.revealToUser(); }); m.addItem ("Enviar a la papelera", [this, f = r.file] { f.moveToTrash(); refresh(); }); }
-    if (m.getNumItems() > 0) m.showMenuAsync (PopupMenu::Options().withMousePosition());
+    if (m.getNumItems() > 0) m.showMenuAsync (PopupMenu::Options().withTargetComponent (*this).withMousePosition());
 }
 void Browser::import()
 {

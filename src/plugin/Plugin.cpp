@@ -1,4 +1,4 @@
-#include "ui/MainView.h"
+#include "ui/ScreenFit.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
 using namespace juce;
@@ -56,9 +56,9 @@ public:
 
     struct Editor final : AudioProcessorEditor
     {
-        explicit Editor (GuitarraPlugin& p) : AudioProcessorEditor (p), view (*p.rig, nullptr) { addAndMakeVisible (view); setResizable (true, true); setResizeLimits (1040, 660, 2600, 1700); setSize (1160, 720); }
+        explicit Editor (GuitarraPlugin& p) : AudioProcessorEditor (p), view (*p.rig, nullptr) { addAndMakeVisible (view); setResizable (true, true); setResizeLimits (gsc::FittedView::minWidth, gsc::FittedView::minHeight, 5200, 3000); setSize (1160, 720); }
         void resized() override { view.setBounds (getLocalBounds()); }
-        gsc::MainView view;
+        gsc::FittedView view;
     };
     AudioProcessorEditor* createEditor() override { return new Editor (*this); }
 

@@ -49,7 +49,7 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
     const auto value = [&] (int i) { return b.param[(size_t) i].load(); };
 
     if (t.role == Role::normal) { if (on) halo (g, r, corner, light.withAlpha (0.60f), 11); g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (r.translated (0, h * 0.02f).expanded (1.5f, 1), corner + 1); }
-    if (selected && t.role == Role::normal) { halo (g, r.expanded (3), corner + 3, Colours::white.withAlpha (0.65f), 12); g.setColour (Colours::white.withAlpha (0.92f)); g.drawRoundedRectangle (r.expanded (3.2f), corner + 3, 1.6f); }
+    if (selected && t.role == Role::normal) { stage::glow (g, r.expanded (4), corner + 4, colours::accent, 0.9f, 10); g.setColour (colours::accent); g.drawRoundedRectangle (r.expanded (3.4f), corner + 3, 2.2f); }
     // La luz cae desde arriba y se queda en el canto: es lo que da volumen a la carcasa.
     const auto gloss = [&] { g.setGradientFill (ColourGradient (Colours::white.withAlpha (on ? 0.55f : 0.16f), 0, r.getY(), Colours::white.withAlpha (0.03f), 0, r.getY() + h * 0.5f, false)); g.drawRoundedRectangle (r.reduced (0.8f), corner, 1.3f); shine (g, r, corner, { r.getX() + w * 0.28f, r.getY() }, w * 0.95f, h * 0.55f, Colours::white, on ? 0.20f : 0.05f); };
 
@@ -57,7 +57,7 @@ void DeviceArt::draw (Graphics& g, Rectangle<float> r, const Slot& slot, bool se
     {
         // Nodo redondo: dibuja cómo se abre o se cierra la señal.
         const auto ring = Rectangle<float> (w, w).withCentre (r.getCentre()).reduced (1.5f); const auto c = ring.getCentre(); const float a = w * 0.24f, d = t.role == Role::split ? 1.0f : -1.0f; const auto tint = on ? colours::accent : colours::faint;
-        if (selected) halo (g, ring, w * 0.5f, Colours::white.withAlpha (0.7f), 12); g.setColour (selected ? colours::chosen : colours::panel); g.fillEllipse (ring); glass (g, ring, ring.getWidth() * 0.5f, tint, 1.2f); g.setColour (selected ? Colours::white : tint.withAlpha (0.75f)); g.drawEllipse (ring, selected ? 2.2f : 1.4f);
+        if (selected) stage::glow (g, ring, w * 0.5f, colours::accent, 0.9f, 10); stage::body (g, ring, ring.getWidth() * 0.5f, stage::control, false, tint, 1.0f); if (selected) { g.setColour (colours::accent); g.drawEllipse (ring, 2.2f); }
         Path p; p.startNewSubPath (c.x - a * d, c.y); p.lineTo (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y - a); p.startNewSubPath (c.x - a * 0.2f * d, c.y); p.lineTo (c.x + a * d, c.y + a);
         g.setColour (on ? colours::ivory : colours::faint); g.strokePath (p, PathStrokeType (2.0f, PathStrokeType::curved, PathStrokeType::rounded));
         if (t.role == Role::join) lampLight (g, { r.getCentreX(), r.getBottom() - w * 0.16f }, std::max (2.4f, w * 0.075f), on, colours::accent);

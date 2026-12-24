@@ -73,17 +73,18 @@ private:
     BarButton button { "" };
 };
 
-// Vúmetro: una columna de luz que pasa de verde a ámbar y a rojo, con retención de pico.
+// Vúmetro de luces: verde, amarillo y rojo sobre negro, con retención de pico.
 class Meter final : public juce::Component
 {
 public:
+    Meter() { setOpaque (true); }                                                  // negro entero: al moverse no obliga a repintar lo de detrás
     void set (float peak, bool clip = false);
     void paint (juce::Graphics&) override;
     bool isClipping() const noexcept { return clipped > 0; }
     float shown() const noexcept { return level; }
     bool horizontal = false;
 private:
-    float level = 0, held = 0; int hold = 0, clipped = 0;
+    float level = 0, held = 0; int hold = 0, clipped = 0, drawn = -1; stage::LedStrip leds;
 };
 // Los colores de los bloques de un preset, para reconocerlo sin abrirlo.
 const std::vector<std::pair<juce::Colour, bool>>& presetLights (const PresetEntry&);

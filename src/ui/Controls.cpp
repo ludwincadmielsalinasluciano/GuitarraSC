@@ -76,19 +76,15 @@ void Switch::poll() { const bool v = bind.get() > 0.5f; if (v == button.getToggl
 void Meter::set (float peak, bool clip)
 {
     const float v = clamp01 ((gainToDb (peak) + 60.0f) / 60.0f); const float next = v > level ? v : level * 0.86f + v * 0.14f;
-    const float oldHeld = held; const int oldClip = clipped;
+    const int oldClip = clipped;
     if (v >= held) { held = v; hold = 28; } else if (--hold < 0) held = std::max (0.0f, held - 0.02f);
     clipped = clip ? 45 : std::max (0, clipped - 1);
-    if (std::abs (next - level) > 0.002f || held != oldHeld || (clipped > 0) != (oldClip > 0)) { level = next; repaint(); }
+    const int length = std::max (1, horizontal ? getWidth() : getHeight()), led = (roundToInt (next * (float) length / 4) << 12) + roundToInt (held * (float) length); level = next;
+    if (led != drawn || (clipped > 0) != (oldClip > 0)) { drawn = led; repaint(); }      // solo si cambia alguna luz
 }
 void Meter::paint (Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat(); const float radius = std::min (3.0f, std::min (r.getWidth(), r.getHeight()) * 0.5f); g.setColour (Colours::white.withAlpha (0.08f)); g.fillRoundedRectangle (r, radius);
-    ColourGradient scale (colours::good.darker (0.35f), horizontal ? r.getTopLeft() : r.getBottomLeft(), colours::danger, horizontal ? r.getTopRight() : r.getTopLeft(), false); scale.addColour (0.45, colours::good); scale.addColour (0.76, colours::good.interpolatedWith (colours::warn, 0.4f)); scale.addColour (0.84, colours::warn); scale.addColour (0.95, colours::danger);
-    const auto part = [&] (float from, float to) { return horizontal ? Rectangle<float>::leftTopRightBottom (r.getX() + r.getWidth() * from, r.getY(), r.getX() + r.getWidth() * to, r.getBottom()) : Rectangle<float>::leftTopRightBottom (r.getX(), r.getBottom() - r.getHeight() * to, r.getRight(), r.getBottom() - r.getHeight() * from); };
-    if (level > 0.01f) { g.setGradientFill (scale); g.fillRoundedRectangle (part (0, level), radius); }
-    if (held > 0.02f) { const float w = 2.0f / std::max (1.0f, horizontal ? r.getWidth() : r.getHeight()), at = std::min (held, 1 - w); g.setColour (scale.getColourAtPosition (at).brighter (0.5f)); g.fillRect (part (at, at + w)); }
-    if (clipped > 0) { g.setColour (colours::danger.brighter (0.3f)); g.fillRoundedRectangle (part (0.955f, 1), radius); }
+    leds.paint (g, getLocalBounds().toFloat(), horizontal, clipped > 0 ? 1.0f : level, held);      // al saturar se enciende hasta el rojo
 }
 
 const std::vector<std::pair<Colour, bool>>& presetLights (const PresetEntry& e)

@@ -165,34 +165,29 @@ bool ChainView::energise()
     {
         auto& w = wires[i]; const auto* s = w.from != 0 ? rig.find (w.from) : nullptr; const bool on = s != nullptr && s->block->on; const bool known = isPositiveAndBelow (w.before, (int) i);
         live[i] = s == nullptr ? input : on ? loudness (s->block->meter) : known ? live[(size_t) w.before] : 0.0f; if (s != nullptr) sounding[w.from] = std::max (0.0f, on ? live[i] : 0.0f);
-        const auto c = s == nullptr ? colours::accent : on && s->type->role == Role::normal ? glow (*s->type) : known ? wires[(size_t) w.before].colour : colours::accent; if (c != w.colour) { w.colour = c; moved = true; } ease (w.level, live[i]);
+        const auto c = s == nullptr ? colours::good : on && s->type->role == Role::normal ? glow (*s->type) : known ? wires[(size_t) w.before].colour : colours::good; if (c != w.colour) { w.colour = c; moved = true; } ease (w.level, live[i]);
     }
     return moved;
 }
 
 static void plus (Graphics& g, Point<float> c, float radius, bool lit)
 {
-    const auto r = Rectangle<float> (radius * 2, radius * 2).withCentre (c); if (lit) { halo (g, r, radius, colours::accent, 9); g.setColour (colours::accent.brighter (0.4f)); g.fillEllipse (r); } else { g.setColour (colours::deck.withAlpha (0.62f)); g.fillEllipse (r); g.setColour (Colours::white.withAlpha (0.22f)); g.drawEllipse (r.reduced (0.5f), 1); }
-    g.setColour (lit ? colours::deck : colours::dim); const float a = radius * 0.45f, w = lit ? 2.2f : 1.2f; g.fillRect (Rectangle<float> (a * 2, w).withCentre (c)); g.fillRect (Rectangle<float> (w, a * 2).withCentre (c));
+    const auto r = Rectangle<float> (radius * 2, radius * 2).withCentre (c); if (lit) { stage::glow (g, r, radius, colours::accent, 0.8f, 7); stage::body (g, r, radius, colours::accent, true, colours::accent); } else { g.setColour (colours::canvas); g.fillEllipse (r); g.setColour (colours::line); g.drawEllipse (r.reduced (0.5f), 1); }
+    g.setColour (lit ? stage::inkOn (colours::accent) : colours::dim); const float a = radius * 0.45f, w = lit ? 2.2f : 1.2f; g.fillRect (Rectangle<float> (a * 2, w).withCentre (c)); g.fillRect (Rectangle<float> (w, a * 2).withCentre (c));
 }
 
-// Luz detrás de cada aparato y en el suelo: solo si está encendido, y más fuerte cuanto más suena.
+// Luz en el suelo, al pie de cada aparato: solo si está encendido, y más fuerte cuanto más suena.
 void ChainView::paintLight (Graphics& g)
 {
-    for (int i = 0; i < (int) tiles.size(); ++i) if (i != dragging) if (const auto* s = rig.find (tiles[(size_t) i].uid); s != nullptr && s->type->role == Role::normal)
+    for (int i = 0; i < (int) tiles.size(); ++i) if (i != dragging) if (const auto* s = rig.find (tiles[(size_t) i].uid); s != nullptr && s->type->role == Role::normal && s->block->on)
     {
-        const auto& b = tiles[(size_t) i].box; const bool chosen = selection.kind == Selection::Kind::block && selection.uid == s->uid; const Point<float> foot (b.getCentreX(), b.getBottom() + 2);
-        if (chosen)
-        {
-            const int w = roundToInt (b.getWidth() * 2.0f), h = roundToInt (b.getBottom() + 16), top = roundToInt (b.getY()); if (spot.getWidth() != w || spot.getHeight() != h || spotTop != top) { spot = spotlight (w, h, (float) top, 0.42f, 0.24f); spotTop = top; }
-            g.setOpacity (1.0f); g.drawImageAt (spot, roundToInt (b.getCentreX() - (float) w * 0.5f), 0); bloom (g, foot, b.getWidth() * 0.95f, b.getHeight() * 0.13f, Colours::white, 0.42f);
-        }
-        if (! s->block->on) continue; const auto c = glow (*s->type); const float level = levelOf (s->uid); bloom (g, b.getCentre(), b.getWidth() * 1.05f, b.getHeight() * 0.86f, c, 0.13f + 0.20f * level); bloom (g, foot, b.getWidth() * 0.80f, std::max (12.0f, b.getHeight() * 0.13f), c, 0.34f + 0.44f * level);
+        const auto& b = tiles[(size_t) i].box; const auto c = glow (*s->type); const float level = levelOf (s->uid); const Point<float> foot (b.getCentreX(), b.getBottom() + 2);
+        bloom (g, foot, b.getWidth() * 0.80f, std::max (12.0f, b.getHeight() * 0.13f), c, 0.12f + 0.40f * level);
     }
 }
 void ChainView::paintWires (Graphics& g)
 {
-    const PathStrokeType sleeve (7.0f, PathStrokeType::curved, PathStrokeType::rounded); g.setColour (colours::deck.withAlpha (0.75f)); for (auto& w : wires) g.strokePath (w.path, sleeve);
+    g.setColour (stage::meterBlack); for (auto& w : wires) cable (g, w.path, 7);
     for (auto& w : wires) neon (g, w.path, w.colour, 2.8f, w.level);
     // Destellos que viajan de la entrada a la salida mientras hay señal.
     if (calm()) return; constexpr float every = 104; for (auto& w : wires) if (w.level > 0.06f) for (float d = every - std::fmod (w.start - travel + every * 1000, every); d < w.length; d += every) { const auto p = w.path.getPointAlongPath (d); bloom (g, p, 17, 17, w.colour, w.level); g.setColour (Colours::white.withAlpha (0.35f + 0.65f * w.level)); g.fillEllipse (Rectangle<float> (6, 6).withCentre (p)); }
@@ -208,7 +203,7 @@ void ChainView::paintDevice (Graphics& g, const Tile& tile, const Slot& s, Point
         if (depth > 0)
         {
             { Graphics m (made); m.addTransform (AffineTransform::scale (scale)); m.reduceClipRegion (Rectangle<float> (0, pad + h + 3, w + pad * 2, depth).toNearestInt()); m.addTransform (AffineTransform (1, 0, 0, 0, -1, 2 * (pad + h) + 5)); DeviceArt::draw (m, box, s, false); }
-            Image::BitmapData d (made, Image::BitmapData::readWrite); const float top = (pad + h + 2) * scale; for (int y = std::max (0, (int) top); y < ih; ++y) { const float t = 1 - ((float) y - top) / (depth * scale), k = t <= 0 ? 0.0f : 0.30f * t * t; for (int x = 0; x < iw; ++x) reinterpret_cast<PixelARGB*> (d.getPixelPointer (x, y))->multiplyAlpha (k); }
+            Image::BitmapData d (made, Image::BitmapData::readWrite); const float top = (pad + h + 2) * scale; for (int y = std::max (0, (int) top); y < ih; ++y) { const float t = 1 - ((float) y - top) / (depth * scale), k = t <= 0 ? 0.0f : 0.20f * t * t; for (int x = 0; x < iw; ++x) reinterpret_cast<PixelARGB*> (d.getPixelPointer (x, y))->multiplyAlpha (k); }
         }
         { Graphics m (made); m.addTransform (AffineTransform::scale (scale)); DeviceArt::draw (m, box, s, chosen); } p = { std::move (made), std::move (state), words };
     }
@@ -218,15 +213,15 @@ void ChainView::paintDevice (Graphics& g, const Tile& tile, const Slot& s, Point
 void ChainView::paint (Graphics& g)
 {
     const float y = viewport.getCentreY();
-    const auto io = [&] (Rectangle<float> b, const String& name, const String& what, bool selected, Colour ink, Colour lamp, float level)
+    const auto io = [&] (Rectangle<float> b, const String& name, const String& what, bool selected, bool open, Colour ink, Colour lamp, float level)
     {
-        const bool meters = inMeter.isVisible(); if (selected) halo (g, b, 14, Colours::white.withAlpha (0.6f), 12); g.setColour (colours::deck.withAlpha (0.50f)); g.fillRoundedRectangle (b, 14); glass (g, b, 14, lamp, selected ? 1.7f : 1.0f); shine (g, b, 14, { b.getCentreX(), b.getBottom() }, b.getWidth(), b.getHeight() * 0.9f, lamp, 0.10f + 0.40f * level);
-        if (selected) { g.setColour (Colours::white.withAlpha (0.92f)); g.drawRoundedRectangle (b.reduced (0.5f), 14, 1.6f); } if (! meters) ledBar (g, b.withTop (b.getBottom() - 12).withHeight (4).reduced (12, 0), lamp, std::max (0.12f, level)); const auto t = b.withTrimmedBottom (meters ? 14.0f : 8.0f);
-        g.setColour (colours::ivory); g.setFont (text (13.5f, true)); fitText (g, name, t.withBottom (t.getCentreY() + 2).reduced (4, 0), Justification::centredBottom); g.setColour (ink); g.setFont (text (11.5f)); fitText (g, what, t.withTop (t.getCentreY() + 3).reduced (4, 0), Justification::centredTop);
+        if (! g.clipRegionIntersects (b.expanded (10).getSmallestIntegerContainer())) return; const bool meters = inMeter.isVisible(); if (selected) stage::glow (g, b, 14, colours::accent, 0.8f, 9); stage::body (g, b, 14, open ? stage::control : colours::panel, false, selected ? colours::accent : colours::line, 1.0f); if (selected) { g.setColour (colours::accent); g.drawRoundedRectangle (b.reduced (1), 14, 2); }
+        if (! meters) ledBar (g, b.withTop (b.getBottom() - 13).withHeight (4).reduced (12, 0), lamp, level); const auto t = b.withTrimmedBottom (meters ? 14.0f : 8.0f);
+        g.setColour (open ? Colours::white : colours::dim); g.setFont (text (13.5f, true)); fitText (g, name, t.withBottom (t.getCentreY() + 2).reduced (4, 0), Justification::centredBottom); g.setColour (ink); g.setFont (text (12)); fitText (g, what, t.withTop (t.getCentreY() + 3).reduced (4, 0), Justification::centredTop);
     };
     {
         const Graphics::ScopedSaveState save (g); g.reduceClipRegion (Rectangle<float>::leftTopRightBottom (inBox.getRight(), 0, outBox.getX(), (float) getHeight()).toNearestInt()); paintLight (g);
-        for (int i = 0; i < (int) spare.size(); ++i) { const auto& b = spare[(size_t) i]; const bool over = i == hoverSpare && dragging < 0; glass (g, b, 12, over ? colours::accent : Colours::white, over ? 1.0f : 0.20f); if (over) { g.setColour (colours::accent.withAlpha (0.8f)); g.drawRoundedRectangle (b.reduced (0.5f), 12, 1.2f); } }
+        for (int i = 0; i < (int) spare.size(); ++i) { const auto& b = spare[(size_t) i]; const bool over = i == hoverSpare && dragging < 0; stage::body (g, b, 12, colours::panel, false, over ? colours::accent : stage::hairline, over ? 0.88f : 0.45f); }
         paintWires (g); for (auto& f : forks) { g.setColour (colours::dim); g.setFont (text (12, true)); for (float ly : { f.top, f.bottom }) g.drawText (ly < y ? "A" : "B", Rectangle<float> (16, 16).withCentre ({ f.split.getCentreX() - 11, ly < y ? ly + 8 : ly - 8 }), Justification::centred); }
         for (int i = 0; i < (int) gaps.size(); ++i) if (dragging < 0 && dropAt < 0 && (spare.empty() || i + 1 < (int) gaps.size())) plus (g, gaps[(size_t) i].at, i == hoverGap ? 12.0f : isMouseOver() ? 7.0f : 5.0f, i == hoverGap);
         for (int i = 0; i < (int) spare.size(); ++i) plus (g, spare[(size_t) i].getCentre(), i == hoverSpare ? 13.0f : 9.0f, i == hoverSpare && dragging < 0);
@@ -234,18 +229,18 @@ void ChainView::paint (Graphics& g)
         {
             const auto& t = tiles[(size_t) i]; bool above = false; for (auto& f : forks) above |= std::abs (t.box.getCentreY() - f.top) < 1; paintDevice (g, t, *s, {}, ! above);      // la fila de arriba no tiene suelo debajo
             if (s->block->on && std::strcmp (s->type->id, "amp") == 0) { const auto cloth = t.box.reduced (t.box.getWidth() * 0.06f).withTrimmedTop (t.box.getHeight() * 0.37f); shine (g, cloth, 3, { cloth.getCentreX(), cloth.getBottom() }, cloth.getWidth() * 0.6f, cloth.getHeight() * 0.9f, Colour (0xffffa045), 0.42f * levelOf (s->uid)); }      // las válvulas se avivan al tocar
-            if (i == hoverTile && dragging < 0 && ! (selection.kind == Selection::Kind::block && selection.uid == t.uid)) { g.setColour (Colours::white.withAlpha (0.45f)); s->type->role == Role::normal ? g.drawRoundedRectangle (t.box.expanded (2.5f), t.box.getWidth() * 0.055f + 2.5f, 1.2f) : g.drawEllipse (Rectangle<float> (t.box.getWidth(), t.box.getWidth()).withCentre (t.box.getCentre()), 1.2f); }
+            if (i == hoverTile && dragging < 0 && ! (selection.kind == Selection::Kind::block && selection.uid == t.uid)) { g.setColour (colours::dim); s->type->role == Role::normal ? g.drawRoundedRectangle (t.box.expanded (2.5f), t.box.getWidth() * 0.055f + 2.5f, 1.2f) : g.drawEllipse (Rectangle<float> (t.box.getWidth(), t.box.getWidth()).withCentre (t.box.getCentre()), 1.2f); }
         }
         if (tiles.empty()) { g.setColour (colours::dim); g.setFont (text (15)); g.drawText (u8 ("Pulsa un hueco para poner el primer bloque, o arrastra uno desde la biblioteca"), viewport.withTop (viewport.getBottom() - 24), Justification::centred); }
 
-        if (dragging >= 0 && dragging < (int) tiles.size()) { const auto& b = tiles[(size_t) dragging].box; g.setColour (colours::deck.withAlpha (0.35f)); g.fillRoundedRectangle (b, 10); glass (g, b, 10, Colours::white, 0.45f); }      // el sitio que deja libre
-        if (dropAt >= 0) { const auto& q = gaps[(size_t) std::min (dropAt, (int) gaps.size() - 1)]; const auto bar = Rectangle<float> (4, viewport.getHeight() * (q.lane ? 0.42f : 0.8f)).withCentre (q.at); bloom (g, q.at, 46, bar.getHeight() * 0.6f, colours::accent, 0.45f); halo (g, bar, 2, colours::accent, 10); g.setColour (Colours::white); g.fillRoundedRectangle (bar, 2); }
+        if (dragging >= 0 && dragging < (int) tiles.size()) { const auto& b = tiles[(size_t) dragging].box; stage::body (g, b, 10, colours::deck, false, colours::line, 0.6f); }      // el sitio que deja libre
+        if (dropAt >= 0) { const auto& q = gaps[(size_t) std::min (dropAt, (int) gaps.size() - 1)]; const auto bar = Rectangle<float> (4, viewport.getHeight() * (q.lane ? 0.42f : 0.8f)).withCentre (q.at); bloom (g, q.at, 46, bar.getHeight() * 0.6f, colours::accent, 0.45f); stage::glow (g, bar, 2, colours::accent, 1, 9); g.setColour (colours::accent); g.fillRoundedRectangle (bar, 2); }
         if (dragging >= 0 && dragging < (int) tiles.size()) if (auto* s = rig.find (tiles[(size_t) dragging].uid)) { g.setOpacity (0.9f); paintDevice (g, tiles[(size_t) dragging], *s, dragPos - grab - tiles[(size_t) dragging].box.getPosition(), false); g.setOpacity (1.0f); }
     }
-    static constexpr const char* inputs[] { "Entrada 1", "Entrada 2", "Entrada 1+2" }; auto& e = rig.engine; const auto heat = [] (float level) { return level > 0.97f ? colours::danger : level > 0.86f ? colours::warn : colours::good; };
-    io (inBox, inputs[(size_t) std::clamp (e.inputChannel.load(), 0, 2)], e.inputEnabled ? "inicio" : "apagada", selection.kind == Selection::Kind::input, e.inputEnabled ? colours::dim : colours::danger, e.inputEnabled ? heat (inLevel) : colours::danger, e.inputEnabled ? inLevel : 0.7f);
-    io (outBox, "Salida", e.outputMute ? "en silencio" : u8 ("estéreo"), selection.kind == Selection::Kind::output, e.outputMute ? colours::warn : colours::dim, e.outputMute ? colours::warn : heat (outLevel), e.outputMute ? 0.7f : outLevel);
-    if (content > viewport.getWidth() + 1) { const float w = viewport.getWidth() * viewport.getWidth() / content; g.setColour (Colours::white.withAlpha (0.22f)); g.fillRoundedRectangle (viewport.getX() + (viewport.getWidth() - w) * scroll / (content - viewport.getWidth()), (float) getHeight() - 6, w, 3, 1.5f); }
+    static constexpr const char* inputs[] { "Entrada 1", "Entrada 2", "Entrada 1+2" }; auto& e = rig.engine; const auto heat = [] (float level) { return level > 0.97f ? stage::meterPeak : level > 0.86f ? stage::meterMid : stage::meterLow; };
+    io (inBox, inputs[(size_t) std::clamp (e.inputChannel.load(), 0, 2)], e.inputEnabled ? "inicio" : "apagada", selection.kind == Selection::Kind::input, e.inputEnabled, e.inputEnabled ? colours::dim : stage::onDark (colours::danger), e.inputEnabled ? heat (inLevel) : colours::danger, e.inputEnabled ? inLevel : 1.0f);
+    io (outBox, "Salida", e.outputMute ? "en silencio" : u8 ("estéreo"), selection.kind == Selection::Kind::output, ! e.outputMute, colours::dim, heat (outLevel), e.outputMute ? 0.0f : outLevel);
+    if (content > viewport.getWidth() + 1) { const float w = viewport.getWidth() * viewport.getWidth() / content; g.setColour (colours::line); g.fillRoundedRectangle (viewport.getX() + (viewport.getWidth() - w) * scroll / (content - viewport.getWidth()), (float) getHeight() - 6, w, 3, 1.5f); }
     if (showsFocus (*this)) { g.setColour (colours::accent.withAlpha (0.5f)); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), 12, 1); }
 }
 
@@ -255,7 +250,10 @@ void ChainView::poll()
     std::vector<float> now { (float) e.inputChannel, e.outputMute ? 1.0f : 0.0f, e.inputEnabled ? 1.0f : 0.0f };
     for (auto& s : rig.slots()) { now.push_back (s.block->on ? 1.0f : 0.0f); for (size_t i = 0; i < s.type->params.size(); ++i) now.push_back (s.block->param[i]); }
     bool changed = energise(); if (! calm()) for (auto& w : wires) if (w.level > 0.06f) { travel = std::fmod (travel + 6.5f, 104.0f); changed = true; break; }
-    if (now != seen) { seen = std::move (now); changed = true; } if (changed) repaint();
+    if (now != seen) { seen = std::move (now); drawnIn = inLevel; drawnOut = outLevel; repaint(); return; } if (! changed) return;
+    // Lo que se mueve es el centro. Las cajas de los extremos solo se repintan cuando su luz cambia a la vista.
+    repaint (Rectangle<float>::leftTopRightBottom (inBox.getRight(), 0, outBox.getX(), (float) getHeight()).getSmallestIntegerContainer());
+    const auto lamp = [this] (Rectangle<float> b, float level, float& drawn) { if (std::abs (level - drawn) > 0.05f || (level < 0.01f && drawn > 0)) { drawn = level < 0.01f ? 0.0f : level; repaint (b.withTop (b.getBottom() - 22).getSmallestIntegerContainer()); } }; lamp (inBox, inLevel, drawnIn); lamp (outBox, outLevel, drawnOut);
 }
 
 void ChainView::mouseMove (const MouseEvent& e)
@@ -281,7 +279,7 @@ void ChainView::mouseDown (const MouseEvent& e)
         return;
     }
     const auto uid = tiles[(size_t) at].uid; auto* s = rig.find (uid); if (s == nullptr) return;
-    if (e.mods.isPopupMenu()) { change ({ Selection::Kind::block, uid }); const SafePointer<ChainView> self (this); blockMenu (rig, uid, [self] (std::uint32_t c) { if (self) self->change ({ Selection::Kind::block, c }); }).showMenuAsync (PopupMenu::Options().withMousePosition()); return; }
+    if (e.mods.isPopupMenu()) { change ({ Selection::Kind::block, uid }); const SafePointer<ChainView> self (this); blockMenu (rig, uid, [self] (std::uint32_t c) { if (self) self->change ({ Selection::Kind::block, c }); }).showMenuAsync (PopupMenu::Options().withTargetComponent (*this).withMousePosition()); return; }
     if (DeviceArt::footswitch (tiles[(size_t) at].box, *s->type).contains (e.position)) { rig.pressBlock (uid); repaint(); return; }
     const auto old = tiles[(size_t) at].box; const auto held = (e.position - old.getPosition()) / Point<float> (old.getWidth(), old.getHeight());
     change ({ Selection::Kind::block, uid }); const auto now = boxOf (uid); grab = held * Point<float> (now.getWidth(), now.getHeight()); dragging = -2 - at;      // al abrirse el panel la cadena puede cambiar de tamaño; aún no se arrastra, solo se anota

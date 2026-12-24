@@ -74,7 +74,7 @@ private:
     int hoverGap = -1, hoverSpare = -1, hoverTile = -1, dropAt = -1, dragging = -1;
     juce::Point<float> grab, dragPos;
     std::vector<float> seen;
-    std::vector<Wire> wires; std::map<std::uint32_t, float> sounding; std::map<std::uint32_t, Picture> pictures; juce::Image spot; int spotTop = 0; float travel = 0, inLevel = 0, outLevel = 0;
+    std::vector<Wire> wires; std::map<std::uint32_t, float> sounding; std::map<std::uint32_t, Picture> pictures; float travel = 0, inLevel = 0, outLevel = 0, drawnIn = 0, drawnOut = 0;
     juce::String tip;
 };
 } // namespace gsc

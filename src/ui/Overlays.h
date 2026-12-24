@@ -38,7 +38,7 @@ public:
     void refresh(); void poll(); void paint (juce::Graphics&) override; void resized() override; void mouseDown (const juce::MouseEvent&) override;
     std::function<void()> onClose; Board board;
 private:
-    juce::String following() const; Backdrop backdrop; juce::Colour key;
+    juce::String following() const; stage::Ambient backdrop;
     Rig& rig; TunerFeed& feed; Note note; std::vector<std::pair<std::uint32_t, juce::Rectangle<float>>> chips; std::vector<float> seen; juce::Rectangle<int> small, large, needle;
     BarButton previous { {}, "Preset anterior", Icon::left }, next { {}, "Preset siguiente", Icon::right }, exit { "Salir", "Volver a la pantalla principal. Tecla Esc", Icon::close }, silent { "Salida en silencio", "Pulsa para volver a sonar" }; ModeSwitch modes; Meter in, outL, outR;
 };

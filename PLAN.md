@@ -80,6 +80,22 @@ Falta comprobar con una guitarra real: el tono de los presets de fábrica se niv
 - El movimiento se controla con un ajuste propio, **Luces en movimiento**, y no con el de animaciones de Windows.
 - El dibujo de cada aparato y el del fondo se guardan hechos. Con señal continua, la ventana pasó del 19 % al 28 % de un núcleo en el equipo de desarrollo.
 
+### Paleta de escenario de la casa (después de la 0.3.0)
+
+- GuitarraSC usa la misma paleta y el mismo cristal que SecuenciasSC (allí, decisiones D-050 y D-051). Están en `src/ui/StageStyle.h`, que no depende del resto de la app y se copia igual en LiveStageHost.
+- Sustituye a la sala que tomaba el color de la escena: ahora cada color significa una sola cosa y el fondo es casi negro, con tres luces apenas visibles. Los pedales, amplificadores y cabinas conservan su dibujo y sus colores.
+- Aquí nada flota sobre contenido en movimiento, así que no hay desenfoque: los paneles son translúcidos con brillo en el borde, y los menús y diálogos, opacos.
+- `src/ui/ScreenFit.h` ajusta la escala a la ventana, en la aplicación y en el plugin. La ventana mínima bajó de 1040 x 660 a 728 x 462.
+- Consumo en el equipo de desarrollo, en porcentaje de un núcleo. Las cifras varían unos 5 puntos entre mediciones:
+
+| Situación (1920 x 1001) | Antes | Ahora |
+|---|---|---|
+| Principal, tocando | 42 | 42 |
+| En vivo, tocando | 20 | 17 |
+| Aplicación completa en reposo, con su audio | 35 | 37 |
+
+- Para no pasarse se quitó el halo ancho detrás de cada aparato, los medidores guardan sus luces ya dibujadas y cada cuadro repinta solo la zona que cambia.
+
 ### Fase 3. Con guitarra e interfaz reales
 
 - Medir latencia de ida y vuelta por interfaz y ajustar los presets de fábrica de oído.

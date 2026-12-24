@@ -3,6 +3,9 @@
 
 namespace gsc
 {
+int nextScene (const Rig&);      // la siguiente escena en uso, o -1 si ya no hay más
+int nextPreset (const Rig&);     // el preset que viene después; tras el último, el primero
+
 // Los ocho pulsadores, el de modo y el de tempo. Está en la pantalla principal y, en grande, en la vista En vivo.
 class Board final : public juce::Component, public juce::SettableTooltipClient
 {
@@ -18,13 +21,14 @@ public:
     std::function<void (int scene, juce::Rectangle<int> screenArea)> onSceneMenu;
 private:
     static constexpr int modePad = kFeet, tapPad = kFeet + 1;
-    struct Pad { juce::String tag, name, note; juce::Colour colour; bool on = false, used = true; std::vector<std::pair<juce::Colour, bool>> lights; const Slot* slot = nullptr; };
+    struct Pad { juce::String tag, name, note; juce::Colour colour; bool on = false, used = true, next = false; std::vector<std::pair<juce::Colour, bool>> lights; const Slot* slot = nullptr; };
     Pad describe (int) const;
     bool isLit (int) const;
     void paintPad (juce::Graphics&, int);
     void paintSide (juce::Graphics&, int);
     juce::Rectangle<float> dots (int i) const { return pads[(size_t) i].withTrimmedLeft (pads[(size_t) i].getWidth() - 38).withHeight (32); }
     bool hasMenu() const noexcept { return rig.footMode() != FootMode::presets; }
+    juce::Rectangle<float> strip (int i) const { return pads[(size_t) i].reduced (3).reduced (big ? 22.0f : 15.0f, big ? 20.0f : 11.0f).removeFromBottom (big ? 6.0f : 4.0f); }      // la franja de luz de un pulsador
     int padAt (juce::Point<float>) const;
     void menu (int);
     Rig& rig; const bool big; std::array<juce::Rectangle<float>, kFeet + 2> pads; int hover = -1, held = -1; std::vector<float> seen;
@@ -43,10 +47,11 @@ public:
     void mouseDown (const juce::MouseEvent&) override { if (onOpen) onOpen(); }
     std::function<void()> onOpen;
 private:
-    struct Fader final : juce::Slider { using Slider::Slider; void paint (juce::Graphics&) override; float yOf (double v) const { return getPositionOfValue (v); } };
+    struct Fader final : juce::Slider { using Slider::Slider; void paint (juce::Graphics&) override; float yOf (double v) const { return getPositionOfValue (v); } juce::Colour colour = colours::faint; };
     std::atomic<float>& target() const noexcept { return input ? rig.engine.inputGainDb : rig.engine.outputGainDb; }
     std::atomic<bool>& flag() const noexcept { return input ? rig.engine.gateOn : rig.engine.outputMute; }
-    Rig& rig; const bool input; const ParamInfo info; bool selected = false;
+    bool isOpen() const noexcept { return input ? rig.engine.inputEnabled.load() : ! rig.engine.outputMute.load(); }      // si deja pasar sonido
+    Rig& rig; const bool input; const ParamInfo info; bool selected = false, shownOpen = false;
     Fader fader { juce::Slider::LinearVertical, juce::Slider::NoTextBox }; juce::Label value; Meter left, right; BarButton button;
 };
 
@@ -70,7 +75,7 @@ class ModeSwitch final : public juce::Component
 public:
     explicit ModeSwitch (Rig&);
     void refresh();
-    void paint (juce::Graphics& g) override { inset (g, getLocalBounds().toFloat(), 11); }
+    void paint (juce::Graphics& g) override { inset (g, getLocalBounds().toFloat(), 19, colours::line); }
     void resized() override;
 private:
     std::array<std::unique_ptr<BarButton>, 3> modes; Rig& rig;

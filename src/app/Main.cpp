@@ -1,4 +1,4 @@
-#include "ui/MainView.h"
+#include "ui/ScreenFit.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #if JUCE_WINDOWS
  #include <windows.h>
@@ -12,14 +12,14 @@ extern "C" __declspec (dllimport) HRESULT __stdcall DwmSetWindowAttribute (HWND,
 
 namespace
 {
-// La barra de título de Windows, del mismo color que la sala. En Windows 10 solo se oscurece.
+// La barra de título de Windows, del mismo color que el fondo. En Windows 10 solo se oscurece.
 void tintTitleBar (Component& window)
 {
    #if JUCE_WINDOWS
     if (auto* peer = window.getPeer())
     {
         const auto handle = (HWND) peer->getNativeHandle(); const auto colour = [] (Colour c) { return (COLORREF) (c.getRed() | (c.getGreen() << 8) | (c.getBlue() << 16)); };
-        const BOOL dark = TRUE; const COLORREF bar = colour (gsc::colours::stage), ink = colour (gsc::colours::dim); constexpr DWORD darkMode = 20, captionColour = 35, textColour = 36;
+        const BOOL dark = TRUE; const COLORREF bar = colour (gsc::colours::canvas), ink = colour (gsc::colours::dim); constexpr DWORD darkMode = 20, captionColour = 35, textColour = 36;
         DwmSetWindowAttribute (handle, darkMode, &dark, sizeof dark); DwmSetWindowAttribute (handle, captionColour, &bar, sizeof bar); DwmSetWindowAttribute (handle, textColour, &ink, sizeof ink);
     }
    #else
@@ -74,13 +74,14 @@ private:
 
 struct Window final : DocumentWindow
 {
-    explicit Window (std::unique_ptr<gsc::MainView> v) : DocumentWindow ("GuitarraSC", gsc::colours::stage, allButtons)
+    explicit Window (std::unique_ptr<gsc::FittedView> v) : DocumentWindow ("GuitarraSC", gsc::colours::canvas, allButtons), view (v->view)
     {
-        setUsingNativeTitleBar (true); v->onStage = [this] (bool on) { MessageManager::callAsync ([safe = SafePointer<Window> (this), on] { if (safe) safe->setFullScreen (on); }); };
-        setContentOwned (v.release(), true); setResizable (true, true); setResizeLimits (1040, 660, 4000, 3000);
+        setUsingNativeTitleBar (true); view.onStage = [this] (bool on) { MessageManager::callAsync ([safe = SafePointer<Window> (this), on] { if (safe) safe->setFullScreen (on); }); };
+        setContentOwned (v.release(), true); setResizable (true, true); setResizeLimits (gsc::FittedView::minWidth, gsc::FittedView::minHeight, 8000, 5000);
     }
     void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
-    void focusGained (FocusChangeType) override { if (auto* c = getContentComponent()) c->grabKeyboardFocus(); }      // las teclas funcionan desde el primer momento
+    void focusGained (FocusChangeType) override { view.grabKeyboardFocus(); }      // las teclas funcionan desde el primer momento
+    gsc::MainView& view;
 };
 
 
@@ -128,9 +129,9 @@ public:
         rig = std::make_unique<gsc::Rig> (*engine, gsc::defaultLibrary(), settings.get()); audio = std::make_unique<AudioHost> (*rig); audio->inputDevice = settings->getValue ("entrada_aparato");
 
         int first = 0; const auto last = settings->getValue ("ultimo_preset"); for (int i = 0; i < (int) rig->presets().size(); ++i) if (rig->presets()[(size_t) i].name == last) first = i; rig->loadPreset (first);
-        window = std::make_unique<Window> (std::make_unique<gsc::MainView> (*rig, &audio->devices));
-        if (! window->restoreWindowStateFromString (settings->getValue ("ventana"))) window->centreWithSize (1240, 780);
-        window->setVisible (true); tintTitleBar (*window); window->getContentComponent()->grabKeyboardFocus();
+        window = std::make_unique<Window> (std::make_unique<gsc::FittedView> (*rig, &audio->devices));
+        if (! window->restoreWindowStateFromString (settings->getValue ("ventana"))) { auto room = juce::Rectangle<int> (1240, 780); if (const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) room = d->userArea.reduced (40, 50); window->centreWithSize (std::clamp (room.getWidth(), 1040, 1440), std::clamp (room.getHeight(), 660, 900)); }
+        window->setVisible (true); tintTitleBar (*window); window->view.grabKeyboardFocus();
         Timer::callAfterDelay (80, [this] { if (audio != nullptr) openAudio(); });      // abrir la interfaz puede tardar segundos: primero, la ventana
     }
     void openAudio()
@@ -202,9 +203,9 @@ private:
     {
         dir.createDirectory(); const auto lib = File::createTempFile ("gsc_capturas"); lib.createDirectory(); int written = 0;
         {
-            gsc::Engine e; e.prepare (48000, 128); gsc::Rig r (e, lib, nullptr); AudioDeviceManager none; gsc::MainView v (r, &none); double phase = 0; auto* mm = MessageManager::getInstance();
+            gsc::Engine e; e.prepare (48000, 128); gsc::Rig r (e, lib, nullptr); AudioDeviceManager none; gsc::FittedView whole (r, &none); auto& v = whole.view; double phase = 0; auto* mm = MessageManager::getInstance();
             const auto feed = [&] (double hz, int ms) { std::vector<float> x (128), l (128), rr (128); for (int b = 0; b < ms * 48 / 128; ++b) { for (auto& a : x) { phase += hz / 48000; a = (float) (0.16 * std::sin (MathConstants<double>::twoPi * phase) + 0.08 * std::sin (MathConstants<double>::twoPi * phase * 2)); } const float* i[] { x.data() }; float* o[] { l.data(), rr.data() }; e.process (i, 1, o, 2, 128); } };
-            const auto shot = [&] (const char* name, int w, int h) { v.setSize (w, h); feed (110, 400); for (int i = 0; i < 12; ++i) { feed (110, 30); v.tick(); } mm->runDispatchLoopUntil (20); const auto img = v.createComponentSnapshot (v.getLocalBounds()); const auto f = dir.getChildFile (String (name) + ".png"); f.deleteFile(); FileOutputStream s (f); if (s.openedOk() && PNGImageFormat().writeImageToStream (img, s) && img.getWidth() == w) ++written; };
+            const auto shot = [&] (const char* name, int w, int h) { whole.setSize (w, h); feed (110, 400); for (int i = 0; i < 12; ++i) { feed (110, 30); v.tick(); } mm->runDispatchLoopUntil (20); const auto img = whole.createComponentSnapshot (whole.getLocalBounds()); const auto f = dir.getChildFile (String (name) + ".png"); f.deleteFile(); FileOutputStream s (f); if (s.openedOk() && PNGImageFormat().writeImageToStream (img, s) && img.getWidth() == w) ++written; };
             const auto preset = [&] (const char* name) { for (int i = 0; i < (int) r.presets().size(); ++i) if (r.presets()[(size_t) i].name == gsc::u8 (name)) { r.loadPreset (i); mm->runDispatchLoopUntil (300); return; } };
             const auto pick = [&] (const char* type) { for (auto& s : r.slots()) if (std::strcmp (s.type->id, type) == 0) { v.selectForTest ({ gsc::Selection::Kind::block, s.uid }); return; } };
             using Page = gsc::MainView::Page;
@@ -217,12 +218,12 @@ private:
             r.setFootMode (gsc::FootMode::pedals); v.setPage (Page::stage); shot ("15-escenario-pedales", 1366, 768); r.setFootMode (gsc::FootMode::presets); shot ("16-escenario-presets", 1366, 768); r.setFootMode (gsc::FootMode::scenes); v.setPage (Page::rig);
             {   // Igualador con una referencia inventada: ruido más grave que la señal de prueba.
                 const auto outside = File::createTempFile ("gsc_descargas"); outside.createDirectory(); const auto wav = outside.getChildFile (gsc::u8 ("Guitarra de estudio.wav")); { std::unique_ptr<OutputStream> s (wav.createOutputStream().release()); WavAudioFormat f; auto w = f.createWriterFor (s, AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (1).withBitsPerSample (24)); AudioBuffer<float> b (1, 96000); Random rng (3); float y = 0; for (int i = 0; i < 96000; ++i) { y += 0.12f * (rng.nextFloat() - 0.5f - y); b.setSample (0, i, y); } if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, 96000); }
-                preset ("Cristal limpio"); const auto match = r.addBlock ("igualar", 0); v.setSize (1240, 780); v.selectForTest ({ gsc::Selection::Kind::block, match }); v.dropForTest ({ wav.getFullPathName() }, { 620, 600 }); mm->runDispatchLoopUntil (400);     // soltar en el panel abierto
+                preset ("Cristal limpio"); const auto match = r.addBlock ("igualar", 0); whole.setSize (1240, 780); v.selectForTest ({ gsc::Selection::Kind::block, match }); v.dropForTest ({ wav.getFullPathName() }, { 620, 600 }); mm->runDispatchLoopUntil (400);     // soltar en el panel abierto
                 if (const auto* s = r.find (match); s == nullptr || ! s->file.startsWith ("Referencias/") || ! s->block->file.loaded || r.slots().size() != 5) require (false, "soltar una grabación en el Igualador");
                 outside.deleteRecursively(); shot ("17-igualador", 1240, 780); r.setParam (match, 0, 1); std::vector<float> x (128), l (128), rr (128); Random rng (5); for (int k = 0; k < 17 * 375; ++k) { for (auto& a : x) a = 0.2f * (rng.nextFloat() - 0.5f); const float* i[] { x.data() }; float* o[] { l.data(), rr.data() }; e.process (i, 1, o, 2, 128); } shot ("18-igualador-listo", 1240, 780);
             }
             {   // Arrastrar con el ratón: el compresor pasa al camino B, entre el pedal y el ampli.
-                preset ("Dos amplis en estéreo"); v.setSize (1240, 780); v.setVisible (true); auto& target_ = v.chainForTest(); auto* target = &target_; const auto box = [&] (const char* type, bool lower) { for (auto& x : r.slots()) if (std::strcmp (x.type->id, type) == 0 && x.lower == lower) return target_.boxOf (x.uid); return juce::Rectangle<float>(); };
+                preset ("Dos amplis en estéreo"); whole.setSize (1240, 780); v.setVisible (true); auto& target_ = v.chainForTest(); auto* target = &target_; const auto box = [&] (const char* type, bool lower) { for (auto& x : r.slots()) if (std::strcmp (x.type->id, type) == 0 && x.lower == lower) return target_.boxOf (x.uid); return juce::Rectangle<float>(); };
                 const auto from = box ("compresor", false), left = box ("overdrive", true), right = box ("amp", true), origin_ = from.withHeight (from.getHeight() * 0.3f); const auto origin = origin_.getCentre(), end = Point<float> ((left.getRight() + right.getX()) * 0.5f, left.getCentreY());
                 const auto mouse = [&] (Point<float> at) { return MouseEvent (Desktop::getInstance().getMainMouseSource(), at, ModifierKeys::leftButtonModifier, MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX, MouseInputSource::defaultTiltY, target, target, Time::getCurrentTime(), origin, Time::getCurrentTime(), 1, at != origin); };
                 target->mouseDown (mouse (origin)); for (int i = 1; i <= 8; ++i) target->mouseDrag (mouse (origin + (end - origin) * ((float) i / 8))); shot ("20-arrastrar", 1240, 780); target->mouseUp (mouse (end));

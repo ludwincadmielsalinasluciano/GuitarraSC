@@ -8,7 +8,7 @@ using namespace juce;
 // ----------------------------------------------------------------------------------- Curva
 const std::array<CurveView::Node, 6>& CurveView::nodes()
 {
-    static const std::array<Node, 6> n { { { "corte_bajo", nullptr, nullptr, 0xff9c9cac }, { "f1", "g1", nullptr, 0xffecc954 }, { "f2", "g2", "q2", 0xfff08b4c }, { "f3", "g3", "q3", 0xff62cfc4 }, { "f4", "g4", nullptr, 0xffb08ce6 }, { "corte_alto", nullptr, nullptr, 0xff9c9cac } } };
+    static const std::array<Node, 6> n { { { "corte_bajo", nullptr, nullptr, 0xff94a3b8 }, { "f1", "g1", nullptr, 0xffff6d00 }, { "f2", "g2", "q2", 0xffaeea00 }, { "f3", "g3", "q3", 0xff2979ff }, { "f4", "g4", nullptr, 0xff7c4dff }, { "corte_alto", nullptr, nullptr, 0xff94a3b8 } } };
     return n;
 }
 CurveView::CurveView (Rig& r, std::uint32_t u) : rig (r), uid (u)
@@ -37,10 +37,10 @@ void CurveView::poll()
 }
 void CurveView::paint (Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat(); inset (g, r, 12, Colours::white, 0.12f); shine (g, r, 12, { r.getCentreX(), centred ? r.getCentreY() : r.getBottom() }, r.getWidth() * 0.6f, r.getHeight() * 0.9f, ink, 0.12f);
+    const auto r = getLocalBounds().toFloat(); inset (g, r, 12, colours::line);
     g.setFont (text (11));
-    for (float f : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f }) { const float x = xOf (f); g.setColour (Colours::white.withAlpha (0.07f)); g.fillRect (x, 0.0f, 1.0f, r.getHeight()); g.setColour (colours::faint); g.drawText (f >= 1000 ? String (roundToInt (f / 1000)) + "k" : String (roundToInt (f)), Rectangle<float> (x + 3, r.getBottom() - 16, 40, 14), Justification::centredLeft); }
-    for (float d = -range + 6; d < range; d += 6) { g.setColour (Colours::white.withAlpha (d == 0 ? 0.18f : 0.06f)); g.fillRect (0.0f, yOf (d), r.getWidth(), 1.0f); }
+    for (float f : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f }) { const float x = xOf (f); g.setColour (stage::hairline.withAlpha (0.8f)); g.fillRect (x, 1.0f, 1.0f, r.getHeight() - 2); g.setColour (colours::dim); g.drawText (f >= 1000 ? String (roundToInt (f / 1000)) + "k" : String (roundToInt (f)), Rectangle<float> (x + 3, r.getBottom() - 16, 40, 14), Justification::centredLeft); }
+    for (float d = -range + 6; d < range; d += 6) { g.setColour (d == 0 ? colours::line : stage::hairline.withAlpha (0.8f)); g.fillRect (1.0f, yOf (d), r.getWidth() - 2, 1.0f); }
     if (gain.size() != hz.size()) return;
     Path p; for (size_t i = 0; i < hz.size(); ++i) { const Point<float> q (xOf (hz[i]), std::clamp (yOf (gainToDb (gain[i])), 1.0f, r.getHeight() - 1)); if (i == 0) p.startNewSubPath (q); else p.lineTo (q); }
     auto fill = p; fill.lineTo (r.getRight(), centred ? yOf (0) : r.getBottom()); fill.lineTo (0, centred ? yOf (0) : r.getBottom()); fill.closeSubPath();
@@ -53,13 +53,13 @@ void CurveView::paint (Graphics& g)
             if (db.size() == spectra.hz.size()) { Path q; for (size_t i = 0; i < db.size(); ++i) { const Point<float> at (xOf (spectra.hz[i]), std::clamp (yOf (db[i]), 1.0f, r.getHeight() - 1)); if (i == 0) q.startNewSubPath (at); else q.lineTo (at); } g.setColour (c.withAlpha (0.9f)); g.strokePath (q, PathStrokeType (1.5f)); }
             const auto label_ = u8 (name); g.setFont (text (12.5f, true)); const float w = GlyphArrangement::getStringWidth (text (12.5f, true), label_); g.setColour (c); g.fillRect (x, 12.0f, 10.0f, 2.5f); g.drawText (label_, Rectangle<float> (x + 14, 5, w + 6, 16), Justification::centredLeft); x += w + 30;
         };
-        line (spectra.mine, Colour (0xff68aef0), "Tu sonido"); line (spectra.reference, colours::warn, "Referencia"); line ({}, ink, "Corrección");
+        line (spectra.mine, colours::guitar, "Tu sonido"); line (spectra.reference, Colours::white, "Referencia"); line ({}, stage::onDark (ink), "Corrección");
     }
     if (editable) for (int i = 0; i < 6; ++i)
     {
         const auto& n = nodes()[(size_t) i]; const auto c = position (n); const float d = i == active ? 17.0f : 13.0f;
         g.setColour (Colour (n.colour)); if (n.gain == nullptr) { g.fillRoundedRectangle (Rectangle<float> (6, d + 5).withCentre (c), 2); continue; }
-        const auto dot = Rectangle<float> (d + 7, d + 7).withCentre (c); bloom (g, c, d * 2.1f, d * 2.1f, Colour (n.colour), i == active ? 0.85f : 0.50f); g.setColour (Colour (n.colour)); g.fillEllipse (dot); g.setColour (Colours::white.withAlpha (0.55f)); g.drawEllipse (dot.reduced (0.6f), 1.1f); g.setColour (colours::deck); g.setFont (text (12, true)); g.drawText (String (i), dot, Justification::centred);
+        const auto dot = Rectangle<float> (d + 7, d + 7).withCentre (c); if (i == active) stage::glow (g, dot, dot.getWidth() * 0.5f, Colour (n.colour), 0.8f, 8); stage::body (g, dot, dot.getWidth() * 0.5f, Colour (n.colour), true, Colour (n.colour)); g.setColour (stage::inkOn (Colour (n.colour))); g.setFont (text (12, true)); g.drawText (String (i), dot, Justification::centred);
     }
 }
 void CurveView::mouseMove (const MouseEvent& e) { const int n = nodeAt (e.position); if (n != active) { active = n; repaint(); } setMouseCursor (n >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::NormalCursor); }
@@ -80,8 +80,8 @@ Rectangle<float> DeviceView::art() const
 }
 void DeviceView::paint (Graphics& g)
 {
-    const auto* s = rig.find (uid); if (s == nullptr) return; const auto r = getLocalBounds().toFloat(); const auto c = glow (*s->type); const bool on = s->block->on; const auto box = art(); glass (g, r, 14, on ? c : Colours::white, on ? 0.9f : 0.5f);
-    if (on) { shine (g, r, 14, r.getCentre(), r.getWidth() * 0.95f, r.getHeight() * 0.75f, c, 0.34f); shine (g, r, 14, { r.getCentreX(), box.getBottom() + 4 }, box.getWidth() * 0.8f, 26, c, 0.60f); }
+    const auto* s = rig.find (uid); if (s == nullptr) return; const auto r = getLocalBounds().toFloat(); const auto c = glow (*s->type); const bool on = s->block->on; const auto box = art(); stage::pane (g, r, 16, on ? stage::mix (stage::hairline, c, 0.65f) : stage::hairline);
+    if (on) { shine (g, r, 16, r.getCentre(), r.getWidth() * 0.95f, r.getHeight() * 0.75f, c, 0.15f); shine (g, r, 16, { r.getCentreX(), box.getBottom() + 4 }, box.getWidth() * 0.8f, 26, c, 0.42f); }
     DeviceArt::draw (g, box, *s, false);
 }
 void DeviceView::mouseMove (const MouseEvent& e) { const auto* s = rig.find (uid); setMouseCursor (s != nullptr && DeviceArt::footswitch (art(), *s->type).contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor); }
@@ -148,7 +148,7 @@ void BlockPanel::buildBlock (Slot& slot)
     role = t.role; status = slot.block->status().empty() == false; const bool eq = std::strcmp (t.id, "eq") == 0;
     if (role != Role::split)
     {
-        power = std::make_unique<BarButton> (powerText (slot.block->on), role == Role::join ? u8 ("Con los dos caminos o solo con el A") : u8 ("Enciende o apaga el bloque. Espacio en la cadena"), Icon::power); power->lit = colours::good; power->setToggleState (slot.block->on, dontSendNotification);
+        power = std::make_unique<BarButton> (powerText (slot.block->on), role == Role::join ? u8 ("Con los dos caminos o solo con el A") : u8 ("Enciende o apaga el bloque. Espacio en la cadena"), Icon::power); power->lit = colours::accent; power->setToggleState (slot.block->on, dontSendNotification);
         power->onClick = [this, uid] { if (auto* x = rig.find (uid)) rig.setOn (uid, ! x->block->on); poll(); }; addAndMakeVisible (*power);
     }
     if (role == Role::normal) { copy = std::make_unique<BarButton> ("", "Duplicar", Icon::copy); copy->onClick = [this, uid] { rig.duplicateBlock (uid); }; addAndMakeVisible (*copy); device = std::make_unique<DeviceView> (rig, uid); addAndMakeVisible (*device); }
@@ -168,13 +168,13 @@ void BlockPanel::buildBlock (Slot& slot)
     if (status) warning = u8 (slot.block->status());
     if (eq || t.group == Group::cab || t.file == FileKind::reference) { curve = std::make_unique<CurveView> (rig, uid); addAndMakeVisible (*curve); }
     if (std::strcmp (t.id, "compresor") == 0) { reduction = std::make_unique<Meter>(); reduction->horizontal = true; addAndMakeVisible (*reduction); }
-    if (eq) for (const auto& [name, c] : { std::pair { "Cortes", 0xff9c9cacu }, { "Graves", 0xffecc954u }, { "Medios 1", 0xfff08b4cu }, { "Medios 2", 0xff62cfc4u }, { "Agudos", 0xffb08ce6u } }) section (name).tint = Colour (c);      // como los puntos de la curva
+    if (eq) for (const auto& [name, c] : { std::pair { "Cortes", 0xff94a3b8u }, { "Graves", 0xffff6d00u }, { "Medios 1", 0xffaeea00u }, { "Medios 2", 0xff2979ffu }, { "Agudos", 0xff7c4dffu } }) section (name).tint = Colour (c);      // como los puntos de la curva
 
     for (int i = 0; i < (int) t.params.size(); ++i)
     {
         const auto& p = t.params[(size_t) i];
         if (p.unit == Unit::choice) { if (t.group == Group::cab && slot.block->file.loaded) continue; addField (options, std::make_unique<Stepper> (p, bindParam (uid, i))); continue; }
-        if (p.unit == Unit::toggle) { addField (options, std::make_unique<Switch> (u8 (p.name), bindParam (uid, i), tint)); continue; }
+        if (p.unit == Unit::toggle) { addField (options, std::make_unique<Switch> (u8 (p.name), bindParam (uid, i), colours::accent)); continue; }
         auto b = bindParam (uid, i); const bool time = std::strcmp (p.id, "tiempo") == 0;
         if (const int figure = t.indexOf ("figura"); figure >= 0 && (time || std::strcmp (p.id, "velocidad") == 0))         // con figura manda el tempo
             b.ruled = [this, uid, i, figure, time] { auto* s = rig.find (uid); const int f = s != nullptr ? roundToInt (s->block->param[(size_t) figure].load()) : 0; if (f == 0) return String(); const float ms = delayFigureMs (f, (float) rig.bpm()); return formatValue (s->type->params[(size_t) i], time ? ms : 1000.0f / ms); };
@@ -186,7 +186,7 @@ void BlockPanel::buildBlock (Slot& slot)
 void BlockPanel::buildInput()
 {
     auto& e = rig.engine; title = "Entrada"; const auto flag = [] (std::atomic<bool>& a) { return Binding { [&a] { return a ? 1.0f : 0.0f; }, [&a] (float v) { a = v > 0.5f; }, {}, {}, {} }; };
-    subtitle = u8 ("Vale para todos los presets. Toca fuerte y busca que el medidor quede en verde o ámbar, sin llegar al rojo.");
+    subtitle = u8 ("Vale para todos los presets. Toca fuerte y busca que el medidor quede en verde o amarillo, sin llegar al rojo.");
     ParamInfo channel { "canal", "Canal", 0, 2, 0, Unit::choice, 0, { "Entrada 1", "Entrada 2", "Estéreo" } };
     addField ("Guitarra", std::make_unique<Stepper> (channel, Binding { [&e] { return (float) e.inputChannel.load(); }, [&e] (float v) { e.inputChannel = (int) v; }, {}, {}, {} }));
     if (standalone) addField ("Guitarra", std::make_unique<Switch> (u8 ("Entrada activada"), flag (e.inputEnabled), tint));
@@ -201,7 +201,7 @@ void BlockPanel::buildOutput()
 {
     auto& e = rig.engine; title = "Salida"; const auto flag = [] (std::atomic<bool>& a) { return Binding { [&a] { return a ? 1.0f : 0.0f; }, [&a] (float v) { a = v > 0.5f; }, {}, {}, {} }; };
     subtitle = u8 ("El volumen general vale para todos los presets. El del preset se guarda con él.");
-    addField (u8 ("Protección"), std::make_unique<Switch> (u8 ("Contra picos"), flag (e.limiterOn), tint)); addField (u8 ("Protección"), std::make_unique<Switch> ("Silenciar", flag (e.outputMute), colours::warn));
+    addField (u8 ("Protección"), std::make_unique<Switch> (u8 ("Contra picos"), flag (e.limiterOn), tint)); addField (u8 ("Protección"), std::make_unique<Switch> ("Silenciar", flag (e.outputMute), colours::muted));
     addKnob ("General", { "s", "Volumen general", -40, 12, 0, Unit::dB }, bindAtomic (e.outputGainDb));
     addKnob ("Preset", { "p", "Volumen del preset", -24, 12, 0, Unit::dB }, { [this] { return rig.presetLevelDb(); }, [this] (float v) { rig.setPresetLevelDb (v); }, {}, {}, {} });
     if (standalone) { auto* b = buttons.add (new BarButton ("Abrir grabaciones")); b->onClick = [this] { rig.libraryFolder().getChildFile ("Grabaciones").startAsProcess(); }; addAndMakeVisible (b); }
@@ -246,19 +246,18 @@ void BlockPanel::poll()
 
 void BlockPanel::paint (Graphics& g)
 {
-    sheet (g, getLocalBounds().toFloat(), tint);
+    sheet (g, getLocalBounds().toFloat());
     if (selection.kind == Selection::Kind::none) return;
-    auto n = nameBox; glass (g, n.toFloat(), 11, tint, 1.1f); n = n.reduced (12, 0); g.setColour (tint.interpolatedWith (Colours::white, 0.25f)); g.setFont (text (17, true)); g.drawFittedText (title, n.withBottom (n.getCentreY() + 5), Justification::centredLeft, 1, 0.8f);
-    g.setColour (colours::faint.brighter (0.2f)); g.setFont (text (11.5f)); g.drawText (place > 0 ? "Bloque " + String (place) + " de " + String (total) : String ("Para todos los presets"), n.withTop (n.getCentreY() + 3), Justification::centredLeft);
+    auto n = nameBox; stage::body (g, n.toFloat(), 14, stage::mix (colours::panel, tint, 0.20f), false, tint, 1.0f); n = n.reduced (14, 0); g.setColour (Colours::white); g.setFont (text (17, true)); g.drawFittedText (title, n.withBottom (n.getCentreY() + 5), Justification::centredLeft, 1, 0.8f);
+    g.setColour (colours::dim); g.setFont (text (11.5f)); g.drawText (place > 0 ? "Bloque " + String (place) + " de " + String (total) : String ("Para todos los presets"), n.withTop (n.getCentreY() + 3), Justification::centredLeft);
     g.setColour (colours::dim); g.setFont (text (13.5f)); if (helpBox.getWidth() > 120) g.drawFittedText (subtitle, helpBox, Justification::centredLeft, 2, 0.85f);
     for (auto& s : sections) if (! s.box.isEmpty())
     {
-        const auto r = s.box.toFloat(); glass (g, r, 14, s.tint.interpolatedWith (Colours::white, 0.35f), 0.75f); shine (g, r, 14, { r.getCentreX(), r.getY() }, r.getWidth() * 0.7f, std::min (110.0f, r.getHeight() * 0.6f), s.tint, 0.13f);
-        g.setColour (s.tint.interpolatedWith (Colours::white, 0.15f)); g.setFont (caps (11.5f)); g.drawFittedText (upper (s.title), s.box.withHeight (28).reduced (6, 0).withTrimmedTop (3), Justification::centred, 1, 0.7f);
+        const auto r = s.box.toFloat(); stage::pane (g, r, 16); g.setColour (stage::onDark (s.tint)); g.setFont (caps (11.5f)); g.drawFittedText (upper (s.title), s.box.withHeight (28).reduced (6, 0).withTrimmedTop (3), Justification::centred, 1, 0.7f);
     }
     if (! fileBox.isEmpty()) { g.setColour (colours::dim); g.setFont (text (12)); g.drawFittedText (fileLine, fileBox, Justification::centredLeft, 2, 0.8f); }
     auto line = strip; if (reduction) { g.setColour (colours::dim); g.setFont (caps (11)); g.drawText (u8 ("REDUCCIÓN"), line.removeFromLeft (92), Justification::centredLeft); }
-    else if (warning.isNotEmpty()) { const bool bad = selection.kind == Selection::Kind::block && ! status; g.setColour (status ? colours::ivory : bad ? colours::warn : colours::dim); g.setFont (text (13)); g.drawFittedText (warning, line, Justification::centredLeft, 1, 0.7f); }
+    else if (warning.isNotEmpty()) { const bool bad = selection.kind == Selection::Kind::block && ! status; g.setColour (status ? colours::ivory : bad ? stage::onDark (colours::danger) : colours::dim); g.setFont (text (13)); g.drawFittedText (warning, line, Justification::centredLeft, 1, 0.7f); }
 }
 
 void BlockPanel::layoutFields (Section& s, Rectangle<int> r)
@@ -279,15 +278,15 @@ void BlockPanel::layoutKnobs (Rectangle<int> r, int maxRows)
     const int k = (int) list.size(), pads = 8 * (k - 1) + 14 * k; int rows = 1, cellW = 0; float best = 0;
     for (int n = 1; n <= maxRows; ++n)
     {
-        int columns = 0; for (auto* s : list) columns += ((int) s->knobs.size() + n - 1) / n; const int w = (r.getWidth() - pads) / columns; const float d = std::min ({ (float) w - 12, (float) (r.getHeight() - 34) / (float) n - ParamKnob::extra, 96.0f });
+        int columns = 0; for (auto* s : list) columns += ((int) s->knobs.size() + n - 1) / n; const int w = (r.getWidth() - pads) / columns; const float d = std::min ({ (float) w - 12, (float) (r.getHeight() - 34) / (float) n - ParamKnob::extra, 120.0f });
         if (d > best + 6) { best = d; rows = n; cellW = w; }
     }
-    cellW = std::min (cellW, 240); int x = r.getX();
+    int x = r.getX();
     for (auto* s : list)
     {
         const int n = (int) s->knobs.size(), columns = (n + rows - 1) / rows, used = (n + columns - 1) / columns, w = columns * cellW + 14; s->box = { x, r.getY(), w, r.getHeight() }; x += w + 8;
         const auto in = s->box.reduced (7, 0).withTrimmedTop (28).withTrimmedBottom (6); const int h = in.getHeight() / used;
-        for (int i = 0; i < n; ++i) { const int row = i / columns, inRow = std::min (columns, n - row * columns); auto* b = s->knobs[(size_t) i]; b->dialSize = (int) (used < rows ? std::min ({ best * 1.25f, 104.0f, (float) cellW - 8 }) : best); b->setBounds (in.getX() + (columns - inRow) * cellW / 2 + (i % columns) * cellW, in.getY() + row * h, cellW, h); b->resized(); }
+        for (int i = 0; i < n; ++i) { const int row = i / columns, inRow = std::min (columns, n - row * columns); auto* b = s->knobs[(size_t) i]; b->dialSize = (int) (used < rows ? std::min ({ best * 1.25f, 120.0f, (float) cellW - 8 }) : best); b->setBounds (in.getX() + (columns - inRow) * cellW / 2 + (i % columns) * cellW, in.getY() + row * h, cellW, h); b->resized(); }
     }
 }
 

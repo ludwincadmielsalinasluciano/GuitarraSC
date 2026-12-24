@@ -45,8 +45,6 @@ Colour glow (const BlockType& t)
         { "sostener", 0xff80cfe6 }, { "rotatorio", 0xffcf9870 }, { "igualar", 0xffb9cb72 } };
     const auto it = table.find (t.id); return it != table.end() ? Colour (it->second) : colours::accent;
 }
-Colour sceneColour (int i) { static constexpr uint32 c[] { 0xff62cfc4, 0xff68aef0, 0xffb08ce6, 0xffecc954, 0xff86dca0, 0xffec86ba, 0xfff08b4c, 0xffe8707c }; return Colour (c[(size_t) std::clamp (i, 0, 7)]); }
-Colour modeColour (FootMode m) { return m == FootMode::pedals ? colours::good : m == FootMode::scenes ? Colour (0xffb5a5ff) : Colour (0xff6cc4f5); }
 const char* modeName (FootMode m) { return m == FootMode::pedals ? "Pedales" : m == FootMode::scenes ? "Escenas" : "Presets"; }
 String presetCode (int i) { return i < 0 ? String() : String (i / kFeet + 1) + String::charToString ((juce_wchar) ('A' + i % kFeet)); }
 
@@ -92,10 +90,7 @@ float proportion (const ParamInfo& p, float v)
     if (p.centre > 0) { const float mid = (p.centre - p.min) / (p.max - p.min); t = std::pow (std::max (t, 0.0f), std::log (0.5f) / std::log (mid)); }
     return clamp01 (t);
 }
-void card (Graphics& g, Rectangle<float> r, Colour fill, Colour border, float radius) { g.setColour (fill); g.fillRoundedRectangle (r, radius); g.setColour (border); g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f); }
 void halo (Graphics& g, Rectangle<float> r, float radius, Colour c, float reach) { const float step = std::max (1.5f, reach / 8); for (float d = reach; d > 0; d -= step) { const float t = 1 - d / (reach + 1); g.setColour (c.withMultipliedAlpha (0.105f * step * t * t)); g.fillRoundedRectangle (r.expanded (d), radius + d); } }
-void dashed (Graphics& g, Rectangle<float> r, float radius, Colour c)
-{ Path p, d; p.addRoundedRectangle (r, radius); const float dash[] { 3.0f, 4.0f }; PathStrokeType (1.0f).createDashedStroke (d, p, dash, 2); g.setColour (c); g.fillPath (d); }
 
 static constexpr float kFrom = -2.36f, kTo = 2.36f;
 void drawKnob (Graphics& g, Rectangle<float> r, float t, Colour cap, Colour mark)
@@ -114,15 +109,12 @@ void drawKnob (Graphics& g, Rectangle<float> r, float t, Colour cap, Colour mark
 void drawDial (Graphics& g, Rectangle<float> r, float t, float origin, Colour arc, bool enabled)
 {
     const float d = std::min (r.getWidth(), r.getHeight()), thick = std::max (3.0f, d * 0.062f), ring = d * 0.5f - thick * 0.5f - 1, angle = kFrom + t * (kTo - kFrom), start = kFrom + origin * (kTo - kFrom); const auto c = r.getCentre();
-    // El arco es la única luz de la perilla: ilumina el cuerpo de cristal desde donde está el valor.
-    const float level = enabled ? 1.0f : 0.25f, body = ring - thick * 1.35f; const auto b = Rectangle<float> (body * 2, body * 2).withCentre (c), tip = Rectangle<float> (thick * 1.5f, thick * 1.5f).withCentre (c.getPointOnCircumference (ring, angle));
-    const PathStrokeType stroke (thick, PathStrokeType::curved, PathStrokeType::rounded); Path track; track.addCentredArc (c.x, c.y, ring, ring, 0, kFrom, kTo, true); g.setColour (Colours::white.withAlpha (0.09f)); g.strokePath (track, stroke);
-    if (std::abs (angle - start) > 0.02f) { Path lit; lit.addCentredArc (c.x, c.y, ring, ring, 0, std::min (start, angle), std::max (start, angle), true); g.setColour (arc.withAlpha (0.16f * level)); g.strokePath (lit, PathStrokeType (thick * 2.3f, PathStrokeType::curved, PathStrokeType::rounded)); g.setColour (arc.withMultipliedAlpha (enabled ? 1.0f : 0.35f)); g.strokePath (lit, stroke); }
-    g.setGradientFill (ColourGradient (Colour (0xff343b4e), b.getX(), b.getY(), Colour (0xff10131c), b.getX(), b.getBottom(), false)); g.fillEllipse (b);
-    { ColourGradient near_ (arc.withAlpha (0.34f * level), c.getPointOnCircumference (body, angle), arc.withAlpha (0.0f), c.getPointOnCircumference (body * 0.35f, angle + MathConstants<float>::pi), true); g.setGradientFill (near_); g.fillEllipse (b); }
-    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.28f), b.getX(), b.getY(), Colours::white.withAlpha (0.03f), b.getX(), b.getBottom(), false)); g.drawEllipse (b.reduced (0.5f), 1);
-    if (enabled) bloom (g, tip.getCentre(), thick * 2.4f, thick * 2.4f, arc, 0.55f); g.setColour (enabled ? Colours::white : colours::faint); g.fillEllipse (tip.reduced (thick * 0.28f));
-    g.setColour (enabled ? colours::ivory : colours::faint); g.drawLine ({ c.getPointOnCircumference (body * 0.42f, angle), c.getPointOnCircumference (body * 0.84f, angle) }, std::max (2.0f, d * 0.034f));
+    // El arco es la única luz de la perilla. El cuerpo es una pieza de cristal gris, como los botones.
+    const float body = ring - thick * 1.35f; const auto b = Rectangle<float> (body * 2, body * 2).withCentre (c);
+    const PathStrokeType stroke (thick, PathStrokeType::curved, PathStrokeType::rounded); Path track; track.addCentredArc (c.x, c.y, ring, ring, 0, kFrom, kTo, true); g.setColour (stage::meterBlack); g.strokePath (track, stroke); g.setColour (stage::off.withAlpha (0.75f)); g.strokePath (track, PathStrokeType (thick * 0.62f, PathStrokeType::curved, PathStrokeType::rounded));
+    const auto ink = enabled ? stage::onDark (arc) : colours::faint; if (std::abs (angle - start) > 0.02f) { Path lit; lit.addCentredArc (c.x, c.y, ring, ring, 0, std::min (start, angle), std::max (start, angle), true); if (enabled) { g.setColour (ink.withAlpha (0.16f)); g.strokePath (lit, PathStrokeType (thick * 2.0f, PathStrokeType::curved, PathStrokeType::rounded)); } g.setColour (ink); g.strokePath (lit, stroke); }
+    g.setGradientFill (ColourGradient (stage::controlBorder, b.getX(), b.getY(), stage::panel, b.getX(), b.getBottom(), false)); g.fillEllipse (b); g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.42f), b.getX(), b.getY(), Colours::white.withAlpha (0.05f), b.getRight(), b.getBottom(), false)); g.drawEllipse (b.reduced (0.5f), 1);
+    g.setColour (enabled ? Colours::white : colours::faint); g.drawLine ({ c.getPointOnCircumference (body * 0.42f, angle), c.getPointOnCircumference (body * 0.86f, angle) }, std::max (2.0f, d * 0.036f));
 }
 
 Path iconPath (Icon i, Rectangle<float> r)
@@ -158,14 +150,14 @@ Look::Look()
     scheme.setUIColour (ColourScheme::windowBackground, colours::panel); scheme.setUIColour (ColourScheme::widgetBackground, colours::raised);
     scheme.setUIColour (ColourScheme::menuBackground, colours::panel); scheme.setUIColour (ColourScheme::outline, colours::line);
     scheme.setUIColour (ColourScheme::defaultText, colours::ivory); scheme.setUIColour (ColourScheme::defaultFill, colours::accent);
-    scheme.setUIColour (ColourScheme::highlightedText, colours::ivory); scheme.setUIColour (ColourScheme::highlightedFill, colours::chosen); scheme.setUIColour (ColourScheme::menuText, colours::ivory);
+    scheme.setUIColour (ColourScheme::highlightedText, colours::canvas); scheme.setUIColour (ColourScheme::highlightedFill, colours::accent); scheme.setUIColour (ColourScheme::menuText, colours::ivory);
     setColourScheme (scheme);
-    setColour (PopupMenu::backgroundColourId, colours::panel.withAlpha (0.95f)); setColour (PopupMenu::highlightedBackgroundColourId, colours::chosen); setColour (PopupMenu::highlightedTextColourId, colours::ivory); setColour (PopupMenu::headerTextColourId, colours::faint);
-    setColour (TextButton::textColourOffId, colours::ivory); setColour (TextButton::textColourOnId, colours::ivory); setColour (TextButton::buttonOnColourId, colours::chosen);
+    setColour (PopupMenu::backgroundColourId, colours::panel); setColour (PopupMenu::highlightedBackgroundColourId, stage::controlHover); setColour (PopupMenu::highlightedTextColourId, Colours::white); setColour (PopupMenu::headerTextColourId, colours::dim);
+    setColour (TextButton::textColourOffId, colours::ivory); setColour (TextButton::textColourOnId, colours::canvas); setColour (TextButton::buttonOnColourId, colours::accent);
     setColour (ListBox::backgroundColourId, Colours::transparentBlack); setColour (ListBox::outlineColourId, Colours::transparentBlack);
-    setColour (TextEditor::highlightColourId, colours::accent.withAlpha (0.35f)); setColour (TextEditor::highlightedTextColourId, colours::ivory); setColour (CaretComponent::caretColourId, colours::accent);
+    setColour (TextEditor::highlightColourId, colours::accent.withAlpha (0.35f)); setColour (TextEditor::highlightedTextColourId, Colours::white); setColour (CaretComponent::caretColourId, colours::accent);
     setColour (TooltipWindow::backgroundColourId, colours::raised); setColour (TooltipWindow::textColourId, colours::ivory); setColour (TooltipWindow::outlineColourId, colours::line);
-    setColour (ToggleButton::tickColourId, colours::accent); setColour (ToggleButton::tickDisabledColourId, colours::faint);
+    setColour (ToggleButton::tickColourId, colours::accent); setColour (ToggleButton::tickDisabledColourId, colours::line);
     setColour (Label::textColourId, colours::ivory);
 }
 
@@ -175,58 +167,62 @@ Typeface::Ptr Look::getTypefaceForFont (const Font& f)
     return Font::getDefaultTypefaceForFont (f);
 }
 
-// Una sola caja para todos los botones: cristal; activada, se enciende por dentro desde abajo.
+// Una sola caja para todos los botones: apagada es cristal gris con el borde marcado; encendida se llena de su color.
 static void drawBox (Graphics& g, Rectangle<float> r, bool on, bool outlined, bool over, bool down, bool focus, Colour lit)
 {
-    const float radius = std::min (10.0f, r.getHeight() * 0.32f); r = r.reduced (0.5f); glass (g, r, radius, on || outlined ? lit : Colours::white, (on ? 1.7f : outlined ? 0.9f : 0.62f) * (down ? 0.6f : over ? 1.55f : 1.0f));
-    if (on) { shine (g, r, radius, { r.getCentreX(), r.getBottom() + 2 }, r.getWidth() * 0.62f, r.getHeight() * 1.05f, lit, down ? 0.25f : 0.50f); g.setColour (lit.withAlpha (0.80f)); g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.2f); }
-    else if (outlined) { g.setColour (lit.withAlpha (over ? 0.80f : 0.50f)); g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f); }
-    if (focus) { g.setColour (colours::ivory.withAlpha (0.85f)); g.drawRoundedRectangle (r.reduced (2.0f), radius - 2, 1.0f); }
+    r = r.reduced (down ? 1.5f : 0.5f); const float radius = std::min (17.0f, r.getHeight() * 0.5f); const auto fill = on ? stage::mix (lit, Colours::white, over ? 0.18f : 0.0f) : over ? stage::controlHover : stage::control;
+    stage::body (g, r, radius, down ? fill.darker (0.12f) : fill, on, on || outlined ? lit : over ? stage::mix (colours::line, Colours::white, 0.25f) : colours::line);
+    if (focus) { g.setColour (on ? colours::canvas : Colours::white); g.drawRoundedRectangle (r.reduced (2.5f), radius - 2, 1.4f); }
 }
 void Look::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down) { drawBox (g, b.getLocalBounds().toFloat(), b.getToggleState(), false, over, down, showsFocus (b), colours::accent); }
-void Look::drawButtonText (Graphics& g, TextButton& b, bool, bool)
+void Look::drawButtonText (Graphics& g, TextButton& b, bool over, bool)
 {
-    g.setFont (text (14.0f, true)); g.setColour (colours::ivory.withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
+    g.setFont (text (14.0f, true)); g.setColour ((b.getToggleState() ? stage::inkOn (colours::accent) : over ? Colours::white : colours::ivory).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
     g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (8, 0), Justification::centred, 1, 0.8f);
 }
 void Look::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& c)
 {
-    const auto r = Rectangle<int> (w, h).toFloat(); inset (g, r, 8, showsFocus (c) ? colours::accent : Colours::white, showsFocus (c) ? 0.9f : 0.14f);
+    const auto r = Rectangle<int> (w, h).toFloat(); inset (g, r, 10, showsFocus (c) ? colours::accent : colours::line);
     g.setColour (colours::dim); g.strokePath (iconPath (Icon::chevronDown, Rectangle<float> (12, 12).withCentre ({ r.getRight() - 16, r.getCentreY() })), PathStrokeType (1.5f));
 }
 void Look::drawPopupMenuBackground (Graphics& g, int w, int h)
-{ const auto r = Rectangle<int> (w, h).toFloat(); const float radius = Desktop::canUseSemiTransparentWindows() ? 12.0f : 0.0f; g.setColour (findColour (PopupMenu::backgroundColourId)); g.fillRoundedRectangle (r, radius); glass (g, r, radius, Colours::white, 0.45f); }
+{ const auto r = Rectangle<int> (w, h).toFloat(); const float radius = Desktop::canUseSemiTransparentWindows() ? 12.0f : 0.0f; g.setColour (findColour (PopupMenu::backgroundColourId)); g.fillRoundedRectangle (r, radius); stage::rim (g, r, radius, colours::line, 0.6f); }
 void Look::drawPopupMenuItem (Graphics& g, const Rectangle<int>& area, bool separator, bool active, bool highlighted, bool ticked, bool subMenu, const String& s, const String& shortcut, const Drawable* picture, const Colour* colour)
 {
-    if (separator) { g.setColour (Colours::white.withAlpha (0.10f)); g.fillRect (area.reduced (12, 0).withSizeKeepingCentre (area.getWidth() - 24, 1)); return; }
-    auto r = area.reduced (6, 1); if (highlighted && active) { g.setColour (colours::accent.withAlpha (0.18f)); g.fillRoundedRectangle (r.toFloat(), 7); }
-    r.reduce (8, 0); auto mark = r.removeFromLeft (16).toFloat(); r.removeFromLeft (8); const auto ink = (colour != nullptr ? *colour : colours::ivory).withMultipliedAlpha (active ? 1.0f : 0.45f);
+    if (separator) { g.setColour (stage::hairline.brighter (0.15f)); g.fillRect (area.reduced (12, 0).withSizeKeepingCentre (area.getWidth() - 24, 1)); return; }
+    auto r = area.reduced (6, 1); if (highlighted && active) stage::body (g, r.toFloat(), 9, stage::controlHover, false, colours::accent.withAlpha (0.7f), 1.0f);
+    r.reduce (8, 0); auto mark = r.removeFromLeft (16).toFloat(); r.removeFromLeft (8); const auto ink = (colour != nullptr ? *colour : highlighted && active ? Colours::white : colours::ivory).withMultipliedAlpha (active ? 1.0f : 0.45f);
     if (picture != nullptr) picture->drawWithin (g, mark.withSizeKeepingCentre (14, 14), RectanglePlacement::centred | RectanglePlacement::onlyReduceInSize, active ? 1.0f : 0.4f); else if (ticked) { const auto dot = Rectangle<float> (7, 7).withCentre (mark.getCentre()); halo (g, dot, 3.5f, colours::accent, 5); g.setColour (colours::accent); g.fillEllipse (dot); }
     g.setColour (ink); if (subMenu) g.strokePath (iconPath (Icon::right, r.removeFromRight (12).toFloat().withSizeKeepingCentre (11, 11)), PathStrokeType (1.6f, PathStrokeType::curved, PathStrokeType::rounded));
-    g.setFont (getPopupMenuFont()); g.drawFittedText (s, r, Justification::centredLeft, 1); if (shortcut.isNotEmpty()) { g.setColour (colours::faint); g.setFont (text (12.5f)); g.drawText (shortcut, r, Justification::centredRight, true); }
+    g.setFont (getPopupMenuFont()); g.drawFittedText (s, r, Justification::centredLeft, 1); if (shortcut.isNotEmpty()) { g.setColour (colours::dim); g.setFont (text (12.5f)); g.drawText (shortcut, r, Justification::centredRight, true); }
 }
 void Look::drawAlertBox (Graphics& g, AlertWindow& w, const Rectangle<int>&, TextLayout& words)
 {
-    const auto r = w.getLocalBounds().toFloat(); const auto tint = w.getAlertType() == MessageBoxIconType::WarningIcon ? colours::warn : colours::accent; g.fillAll (colours::panel); bloom (g, { r.getCentreX(), 0 }, r.getWidth() * 0.6f, r.getHeight() * 0.8f, tint, 0.16f);
-    g.setColour (Colours::white.withAlpha (0.14f)); g.drawRect (w.getLocalBounds()); ledBar (g, Rectangle<float> (46, 3).withCentre ({ r.getCentreX(), 14 }), tint, 1); words.draw (g, w.getLocalBounds().withTop (30).withTrimmedBottom (getAlertWindowButtonHeight() - 10).reduced (1, 0).toFloat());
+    const auto r = w.getLocalBounds().toFloat(); const auto tint = w.getAlertType() == MessageBoxIconType::WarningIcon ? colours::danger : colours::accent; g.fillAll (colours::panel);
+    g.setColour (colours::line); g.drawRect (w.getLocalBounds()); ledBar (g, Rectangle<float> (46, 3).withCentre ({ r.getCentreX(), 14 }), tint, 1); words.draw (g, w.getLocalBounds().withTop (30).withTrimmedBottom (getAlertWindowButtonHeight() - 10).reduced (1, 0).toFloat());
 }
-void Look::drawPopupMenuSectionHeader (Graphics& g, const Rectangle<int>& r, const String& s) { g.setFont (caps (11.5f)); g.setColour (colours::faint.brighter (0.25f)); g.drawFittedText (upper (s), r.reduced (12, 0).withTrimmedTop (4), Justification::centredLeft, 1); }
-void Look::fillTextEditorBackground (Graphics& g, int w, int h, TextEditor&) { inset (g, Rectangle<int> (w, h).toFloat(), 9, Colours::white, 0.0f); }
+void Look::drawPopupMenuSectionHeader (Graphics& g, const Rectangle<int>& r, const String& s) { g.setFont (caps (11.5f)); g.setColour (colours::dim); g.drawFittedText (upper (s), r.reduced (12, 0).withTrimmedTop (4), Justification::centredLeft, 1); }
+void Look::fillTextEditorBackground (Graphics& g, int w, int h, TextEditor&) { inset (g, Rectangle<int> (w, h).toFloat(), 17, Colours::transparentBlack); }
 void Look::drawTextEditorOutline (Graphics& g, int w, int h, TextEditor& e)
-{ g.setColour (e.hasKeyboardFocus (true) ? colours::accent : Colours::white.withAlpha (0.14f)); g.drawRoundedRectangle (Rectangle<int> (w, h).toFloat().reduced (0.5f), 9, 1); }
+{ const auto r = Rectangle<int> (w, h).toFloat().reduced (0.5f); g.setColour (e.hasKeyboardFocus (true) ? colours::accent : colours::line); g.drawRoundedRectangle (r, std::min (17.0f, r.getHeight() * 0.5f), 1); }
 void Look::drawScrollbar (Graphics& g, ScrollBar&, int x, int y, int w, int h, bool vertical, int start, int size, bool over, bool down)
 {
     const auto r = (vertical ? Rectangle<int> (x, start, w, size) : Rectangle<int> (start, y, size, h)).toFloat().reduced (3);
-    g.setColour (Colours::white.withAlpha (over || down ? 0.42f : 0.20f)); g.fillRoundedRectangle (r, 2);
+    g.setColour (over || down ? colours::faint : colours::line); g.fillRoundedRectangle (r, 2);
+}
+void Look::drawTickBox (Graphics& g, Component& c, float x, float y, float w, float h, bool ticked, bool enabled, bool over, bool)
+{
+    const auto r = Rectangle<float> (x, y, w, h).reduced (0.5f); stage::body (g, r, 5, ticked ? colours::accent : over ? stage::controlHover : stage::control, ticked, ticked ? colours::accent : colours::line, enabled ? 0.88f : 0.4f);
+    if (ticked) { const auto tick = getTickShape (0.75f); g.setColour (stage::inkOn (colours::accent)); g.fillPath (tick, tick.getTransformToScaleToFit (r.reduced (w * 0.22f, h * 0.26f), true)); } ignoreUnused (c);
 }
 
 void BarButton::paintButton (Graphics& g, bool over, bool down)
 {
     const auto r = getLocalBounds().toFloat(); const bool on = getToggleState(), alone = getButtonText().isEmpty();
     if (on || ! quiet || over || down || showsFocus (*this)) drawBox (g, r, on, outlined, over, down, showsFocus (*this), lit);
-    const auto ink = (on || outlined ? lit.interpolatedWith (colours::ivory, on ? 0.45f : 0.0f) : quiet && ! over ? colours::dim : colours::ivory).withMultipliedAlpha (isEnabled() ? 1.0f : 0.35f); g.setColour (ink); g.setFont (gsc::text (size, true));
+    const auto ink = (on ? stage::inkOn (lit) : outlined ? stage::onDark (lit) : over ? Colours::white : quiet ? stage::mix (colours::dim, colours::ivory, 0.4f) : colours::ivory).withMultipliedAlpha (isEnabled() ? 1.0f : 0.4f); g.setColour (ink); g.setFont (gsc::text (size, true));
     auto area = getLocalBounds().reduced (alone ? 0 : 7, 0);
-    if (led >= 0) { const auto dot = area.removeFromLeft (14).toFloat().withSizeKeepingCentre (7, 7); g.setColour (Colours::white.withAlpha (0.14f)); g.fillEllipse (dot); if (led > 0.02f) { bloom (g, dot.getCentre(), 13, 13, lit, 0.75f * led); g.setColour (lit.interpolatedWith (Colours::white, 0.5f).withAlpha (led)); g.fillEllipse (dot); } g.setColour (ink); }
+    if (led >= 0) { const auto dot = area.removeFromLeft (14).toFloat().withSizeKeepingCentre (7, 7); g.setColour (stage::mix (colours::line, lit, led)); g.fillEllipse (dot); if (led > 0.02f) bloom (g, dot.getCentre(), 12, 12, lit, 0.55f * led); g.setColour (ink); }
     if (icon != Icon::none)
     {
         const float s = icon == Icon::left || icon == Icon::right ? size : size * 1.12f; const int w = alone ? 0 : std::min (area.getWidth() - (int) s - 7, GlyphArrangement::getStringWidthInt (gsc::text (size, true), getButtonText()) + 4); auto box = alone ? r : area.toFloat().withSizeKeepingCentre ((float) w + s + 7, r.getHeight());
