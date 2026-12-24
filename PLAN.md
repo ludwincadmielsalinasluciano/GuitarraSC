@@ -1,6 +1,6 @@
 # Plan de GuitarraSC
 
-Procesador de guitarra y bajo para Windows. Carga capturas NAM y respuestas de cabina, trae amplificadores y efectos propios y está pensado para tocar en vivo. Se entrega como aplicación independiente y como plugin VST3, para poder abrirlo en LiveStageHost, REAPER u otro DAW.
+Procesador de guitarra y bajo para Windows. Carga capturas NAM y respuestas de cabina, trae amplificadores y efectos propios y está pensado para tocar en vivo. Se entrega como aplicación independiente y como plugin VST3, para poder abrirlo en PianoSC, REAPER u otro DAW.
 
 ## Qué se toma de cada referencia
 
@@ -16,7 +16,7 @@ No se copian marcas, gráficos, presets ni capturas de esas aplicaciones. Los pe
 
 ## Decisiones
 
-1. **C++20, JUCE 8.0.12 y NeuralAmpModelerCore 0.6.2.** Es la misma base de LiveStageHost y compila con las herramientas ya instaladas. El audio de guitarra necesita ASIO y latencia baja, algo que una página web no ofrece.
+1. **C++20, JUCE 8.0.12 y NeuralAmpModelerCore 0.6.2.** Es la misma base de PianoSC y compila con las herramientas ya instaladas. El audio de guitarra necesita ASIO y latencia baja, algo que una página web no ofrece.
 2. **Un motor, dos formatos.** `Engine` no conoce la interfaz ni el formato. La aplicación y el VST3 lo usan igual.
 3. **El hilo de audio no reserva memoria, no espera candados y no lee archivos.** Las cadenas nuevas se construyen fuera, se publican con un puntero atómico y las viejas se destruyen en el hilo de mensajes.
 4. **Cambio de preset sin corte.** La cadena anterior deja de recibir señal y conserva las colas de delay y reverb mientras entra la nueva.
@@ -82,7 +82,7 @@ Falta comprobar con una guitarra real: el tono de los presets de fábrica se niv
 
 ### Paleta de escenario de la casa (después de la 0.3.0)
 
-- GuitarraSC usa la misma paleta y el mismo cristal que SecuenciasSC (allí, decisiones D-050 y D-051). Están en `src/ui/StageStyle.h`, que no depende del resto de la app y se copia igual en LiveStageHost.
+- GuitarraSC usa la misma paleta y el mismo cristal que SecuenciasSC (allí, decisiones D-050 y D-051). Están en `src/ui/StageStyle.h`, que no depende del resto de la app y se copia igual en PianoSC.
 - Sustituye a la sala que tomaba el color de la escena: ahora cada color significa una sola cosa y el fondo es casi negro, con tres luces apenas visibles. Los pedales, amplificadores y cabinas conservan su dibujo y sus colores.
 - Aquí nada flota sobre contenido en movimiento, así que no hay desenfoque: los paneles son translúcidos con brillo en el borde, y los menús y diálogos, opacos.
 - `src/ui/ScreenFit.h` ajusta la escala a la ventana, en la aplicación y en el plugin. La ventana mínima bajó de 1040 x 660 a 728 x 462.
@@ -99,7 +99,7 @@ Falta comprobar con una guitarra real: el tono de los presets de fábrica se niv
 ### Fase 3. Con guitarra e interfaz reales
 
 - Medir latencia de ida y vuelta por interfaz y ajustar los presets de fábrica de oído.
-- Repertorio por canción con preset, tono, tempo y notas; metrónomo; y enlace con LiveStageHost y SecuenciasSC.
+- Repertorio por canción con preset, tono, tempo y notas; metrónomo; y enlace con PianoSC y SecuenciasSC.
 - Deshacer y rehacer.
 - Protección ante sobrecarga: apagar el bloque más pesado antes de que el audio se corte.
 
@@ -113,7 +113,7 @@ Falta comprobar con una guitarra real: el tono de los presets de fábrica se niv
 
 | Riesgo | Cómo se trata |
 |---|---|
-| JUCE no admite oficialmente MinGW | Parche pequeño ya usado en LiveStageHost. El CMake deja abierta la opción de MSVC. |
+| JUCE no admite oficialmente MinGW | Parche pequeño ya usado en PianoSC. El CMake deja abierta la opción de MSVC. |
 | Capturas pesadas en equipos modestos | Medidor de CPU visible y prueba de rendimiento con modelos A1 y A2. |
 | Realimentación por el micrófono del portátil | La entrada arranca apagada y se vuelve a apagar si cambia el aparato de entrada. |
 | Licencias | JUCE es AGPLv3 o comercial. NAM Core es MIT y Eigen es MPL2. Ver `THIRD_PARTY.md`. |

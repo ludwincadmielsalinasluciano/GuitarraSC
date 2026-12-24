@@ -5,7 +5,7 @@
 #include <vector>
 
 // Estilo de escenario de la casa: la paleta, el cristal y el ajuste a la pantalla que comparten SecuenciasSC, GuitarraSC,
-// LiveStageHost y MonitoreoSC. No depende de nada de esta app: para otra con JUCE basta con copiar este archivo.
+// PianoSC y MonitoreoSC. No depende de nada de esta app: para otra con JUCE basta con copiar este archivo.
 // Los valores salen de StagePalette.kt, LiquidGlass.kt y ScreenFit.kt de SecuenciasSC (decisiones D-050 y D-051).
 namespace stage
 {

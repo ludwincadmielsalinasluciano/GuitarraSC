@@ -30,7 +30,7 @@ Procesador de guitarra y bajo para Windows. Carga capturas de [Neural Amp Modele
 
 ### Qué dicen las luces
 
-Los colores son los mismos de SecuenciasSC, LiveStageHost y MonitoreoSC, y cada uno significa una sola cosa. Lo encendido se llena de color con el texto en negro; lo apagado queda gris, con el color solo en el borde o en la franja.
+Los colores son los mismos de SecuenciasSC, PianoSC y MonitoreoSC, y cada uno significa una sola cosa. Lo encendido se llena de color con el texto en negro; lo apagado queda gris, con el color solo en el borde o en la franja.
 
 | Color | Qué indica |
 |---|---|
