@@ -151,8 +151,9 @@ private:
 std::vector<BlockType> matchBlocks()
 {
     return {
-        { "igualar", "Igualador", "Igualar", "Acerca tu tono al de una grabación. Al principio de la cadena imita otra guitarra; al final, un disco.", Group::tone, FileKind::reference,
+        withModels ({ "igualar", "Igualador", "Igualar", "Acerca tu tono al de una grabación. Al principio de la cadena imita otra guitarra; al final, un disco.", Group::tone, FileKind::reference,
           { { "medir", "Medir mi sonido", 0, 1, 0, Unit::toggle, 0, {}, true }, { "cantidad", "Cantidad", 0, 100, 80, Unit::percent }, { "limite", "Límite", 3, 18, 12, Unit::dB }, { "nivel", "Nivel", -15, 15, 0, Unit::dB } }, maker<Matcher>() },
+          { { "Igualador", "Fractal Audio", "Axe-Fx (Tone Match)", "Compara dos espectros y corrige la diferencia." } }),
     };
 }
 } // namespace gsc

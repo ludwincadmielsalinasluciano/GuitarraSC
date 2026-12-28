@@ -16,17 +16,19 @@ struct Binding
 class ParamKnob final : public juce::Component
 {
 public:
-    ParamKnob (const ParamInfo&, Binding, juce::Colour tint);
+    ParamKnob (const ParamInfo&, Binding, juce::Colour tint, bool fader = false);      // `fader`: deslizador vertical, para los ecualizadores gráficos
     void resized() override;
     void paint (juce::Graphics&) override;
     void poll();
     static constexpr int extra = 44;                    // alto que ocupan el nombre y el valor
     int dialSize = 80;
+    const bool fader;
 private:
     struct Dial final : juce::Slider
     {
         using Slider::Slider;
-        std::function<void()> onMenu; juce::Colour tint;
+        std::function<void()> onMenu; juce::Colour tint; bool fader = false;
+        void paintFader (juce::Graphics&);
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); } else Slider::mouseDown (e); }
         void mouseDrag (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) Slider::mouseDrag (e); }
@@ -55,6 +57,7 @@ class Stepper final : public Field
 {
 public:
     Stepper (const ParamInfo&, Binding);
+    std::function<void (juce::Component&)> onList;      // lista propia al pulsar el valor, en vez de la sencilla
     void resized() override;
     void poll() override;
 private:

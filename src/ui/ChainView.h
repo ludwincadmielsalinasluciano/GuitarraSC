@@ -56,7 +56,9 @@ private:
     bool energise();                                    // pone color y nivel a cada tramo; verdadero si algo cambió
     void paintLight (juce::Graphics&);
     void paintWires (juce::Graphics&);
-    void paintDevice (juce::Graphics&, const Tile&, const Slot&, juce::Point<float> offset, bool mirror);
+    void paintDevice (juce::Graphics&, const Tile&, const Slot&, juce::Point<float> offset, int caption);       // rótulo: 1 debajo, −1 encima, 0 sin él
+    void paintCaption (juce::Graphics&, juce::Rectangle<float>, const Slot&, bool above) const;
+    bool captions = true; float spacing = 36;
     float levelOf (std::uint32_t uid) const { const auto it = sounding.find (uid); return it != sounding.end() ? it->second : 0.0f; }
     void layout();
     float place (float scale, float x);

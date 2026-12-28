@@ -28,6 +28,8 @@ int main (int argc, char** argv)
     const juce::ScopedJuceInitialiser_GUI juceReady;
     const std::string group = argc > 1 ? argv[1] : "todo";
     if (group == "medir") { measure(); return 0; }
+    if (group == "catalogo" && argc > 2) return catalogue (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[2])));
+    if (group == "pasar") return passThrough (argc, argv);
     if (group == "vistas") return views::draw (juce::File::getCurrentWorkingDirectory().getChildFile (argc > 2 ? juce::String::fromUTF8 (argv[2]) : juce::String ("vistas")), argc > 3 ? argv[3] : "");
     if (group == "cpu") return views::load (argc > 2 ? std::atof (argv[2]) : 8.0);
     const std::vector<std::pair<std::string, void (*)()>> groups { { "dsp", dspTests }, { "bloques", blockTests }, { "nam", namTests }, { "motor", engineTests }, { "presets", presetTests }, { "caminos", pathTests }, { "nuevos", newBlockTests }, { "pedalera", boardTests } };

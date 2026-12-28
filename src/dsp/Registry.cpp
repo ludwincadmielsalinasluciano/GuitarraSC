@@ -19,7 +19,7 @@ const std::vector<BlockType>& blockTypes()
     static const std::vector<BlockType> all = []
     {
         std::vector<BlockType> v;
-        for (auto* make : { toneBlocks, matchBlocks, gainBlocks, captureBlocks, modulationBlocks, timeBlocks, freezeBlocks, routeBlocks })
+        for (auto* make : { toneBlocks, eqBlocks, matchBlocks, gainBlocks, ampBlocks, captureBlocks, cabBlocks, modulationBlocks, timeBlocks, reverbBlocks, freezeBlocks, routeBlocks })
             for (auto& t : make()) v.push_back (std::move (t));
         return v;
     }();

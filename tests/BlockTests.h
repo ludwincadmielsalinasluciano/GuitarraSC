@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include "TestKit.h"
 
 inline void blockTests()
@@ -76,4 +77,17 @@ inline void blockTests()
         for (int k = 3; k < 16; ++k) { double f = std::fmod (4987.0 * k, 48000.0); if (f > 24000) f = 48000 - f; if (std::fmod (f, 4987.0) < 60 || f < 60) continue; alias = std::max (alias, tone (o.L, f, 48000, 12000)); }
         check (db (alias / main) < -40, std::string (id) + ": espejos a " + num (db (alias / main)) + " dB de la nota");
     }
+    // El catálogo: cada aparato dice cómo se llama aquí y de qué marca y modelo real toma la idea.
+    int devices = 0;
+    for (auto& t : gsc::blockTypes()) if (t.role == gsc::Role::normal)
+    {
+        const std::string id = t.id; std::set<std::string> names, gear; check (! t.models.empty(), id + ": tiene al menos un aparato"); devices += (int) t.models.size();
+        for (auto& m : t.models)
+        {
+            check (*m.name != 0 && *m.maker != 0 && *m.gear != 0 && *m.note != 0, id + " «" + m.name + "»: nombre, marca, modelo y descripción"); check (names.insert (m.name).second, id + " «" + m.name + "»: nombre repetido"); check (gear.insert (std::string (m.maker) + m.gear).second, id + " «" + m.name + "»: inspiración repetida");
+            if (t.models.size() > 1) check (m.body != 0 && m.light != 0, id + " «" + m.name + "»: colores propios");
+        }
+        if (const int at = t.modelParam(); t.models.size() > 1) { check (at >= 0 && t.params[(size_t) at].choices.size() == t.models.size() && t.params[(size_t) at].max == (float) t.models.size() - 1, id + ": el control elige entre todos sus aparatos"); auto b = make (t.id, 48000, {}); b->param[(size_t) at] = (float) t.models.size() - 1; check (b->model() == &t.models.back(), id + ": el bloque sabe cuál lleva puesto"); }
+    }
+    check (devices >= 120, "el catálogo tiene " + std::to_string (devices) + " aparatos");
 }

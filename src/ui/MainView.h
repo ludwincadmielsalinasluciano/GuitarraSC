@@ -39,6 +39,7 @@ public:
     void tick() { timerCallback(); }
     void dropForTest (const juce::StringArray& f, juce::Point<int> p) { filesDropped (f, p.x, p.y); }
     ChainView& chainForTest() noexcept { return chain; } Board& boardForTest() noexcept { return board; } void foldForTest() { fold.onClick(); }
+    BlockPanel& panelForTest() { return panel; }
 private:
     void chainChanged() override; void presetChanged() override; void libraryChanged() override { browser.refresh(); } void rigMessage (const juce::String& s) override { say (s); }
     void timerCallback() override; void say (const juce::String&); void askSave(); void askSceneName (int); void sceneMenu (int, juce::Rectangle<int>); void toggleRecord(); void useFile (FileKind, const juce::File&);

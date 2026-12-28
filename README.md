@@ -6,13 +6,14 @@ Procesador de guitarra y bajo para Windows. Carga capturas de [Neural Amp Modele
 
 ## Qué hace
 
-- **Cadena libre.** Hasta 20 bloques en cualquier orden: compresor, boost, overdrive, distorsión, fuzz, wah, amplificador, cabina, ecualizador, igualador, chorus, flanger, phaser, trémolo, altavoz giratorio, delay, reverb, sostener, volumen y transpositor.
+- **126 aparatos inspirados en equipos reales**, y cada uno dice en cuál: 20 amplificadores, 12 cabinas con 6 micrófonos, 30 pedales de ganancia, 7 ecualizadores, 8 delays, 8 reverbs, compresores, wahs y modulaciones. La lista completa, con marca y modelo, está en [docs/APARATOS.md](docs/APARATOS.md).
+- **Cadena libre.** Hasta 20 bloques en cualquier orden.
 - **Dos caminos en paralelo.** Dos amplis a la vez, uno a cada lado, o los graves limpios y los agudos con distorsión.
 - **Igualador.** Acerca tu tono al de una grabación: le das un WAV, FLAC o MP3, tocas 15 segundos y corrige la diferencia de graves, medios y agudos. No copia la distorsión ni el ambiente del original.
 - **Sostener.** Pisas y el acorde se queda sonando como colchón mientras tocas encima.
 - **Capturas NAM** A1 y A2, con volumen igualado y calibración de entrada. Se adaptan a la frecuencia de tu interfaz.
 - **Cabinas** incluidas o tus propias IR en WAV, AIFF o FLAC.
-- **16 presets de fábrica** que suenan sin descargar nada.
+- **25 presets de fábrica** que suenan sin descargar nada.
 - **Ocho escenas con nombre por preset** (Verso, Coro, Puente…). Cada una recuerda qué bloques suenan y sus valores. Al cambiar, el delay y la reverb terminan su cola.
 - **Pedalera de ocho pulsadores siempre a la vista**, con tres modos: Pedales, Escenas y Presets. **En vivo** la pone a pantalla completa.
 - **Afinador, tempo por toques, grabación a WAV** y puerta de ruido.
@@ -22,15 +23,19 @@ Procesador de guitarra y bajo para Windows. Carga capturas de [Neural Amp Modele
 
 ## La ventana
 
-- **Arriba, la cadena.** Haz clic en un aparato para abrir sus controles y en su pulsador para encenderlo o apagarlo. Arrástralo para moverlo y pulsa **+** para agregar otro. A los lados están los niveles de entrada y salida.
-- **Abajo, la pedalera.** Los controles del aparato elegido ocupan su sitio; **Listo** o Esc la devuelven. **Ocultar** deja más espacio a la cadena.
-- **La biblioteca** se abre con el nombre del preset, con su botón o con la tecla B. Tiene presets, capturas NAM, IR y bloques; los tres últimos se arrastran a la cadena. El código de cada preset, como 1C, es su banco y su pulsador.
+- **Arriba, la cadena.** Debajo de cada aparato están la marca y el modelo que lo inspiran. Haz clic en él para abrir sus controles y en su pulsador para encenderlo o apagarlo. Arrástralo para moverlo y pulsa **+** para agregar otro. A los lados están los niveles de entrada y salida.
+- **Abajo, la pedalera.** Los controles del aparato elegido ocupan su sitio; **Listo** o Esc la devuelven. Un clic en el dibujo grande abre la lista de modelos para cambiarlo por otro. **Ocultar** deja más espacio a la cadena.
+- **La biblioteca** se abre con el nombre del preset, con su botón o con la tecla B. Tiene presets, capturas NAM, IR y bloques; los tres últimos se arrastran a la cadena. Los bloques se filtran por familia y se buscan por nombre, marca o modelo. El código de cada preset, como 1C, es su banco y su pulsador.
 
-![Biblioteca abierta](docs/biblioteca.png)
+![Biblioteca abierta en Bloques](docs/biblioteca.png)
+
+![Un amplificador con sus controles](docs/ampli.png)
+
+![Ecualizador gráfico](docs/ecualizador.png)
 
 ### Qué dicen las luces
 
-Los colores son los mismos de SecuenciasSC, PianoSC y MonitoreoSC, y cada uno significa una sola cosa. Lo encendido se llena de color con el texto en negro; lo apagado queda gris, con el color solo en el borde o en la franja.
+Los colores significan lo mismo que en SecuenciasSC, PianoSC y MonitoreoSC, pero el fondo es más oscuro. Lo encendido se tiñe de su color con el borde brillante; lo apagado queda gris.
 
 | Color | Qué indica |
 |---|---|
@@ -142,7 +147,7 @@ Para revisar el aspecto sin abrir la aplicación hay dos herramientas que no for
 .\build\gsc_tests.exe vistas build\vistas
 ```
 
-Dibuja la ventana en seis tamaños: portátil al 125 %, monitor, ventana chica, monitor grande, ultraancho y vertical. Con el nombre de un tamaño al final dibuja solo ese.
+Dibuja la ventana en seis tamaños: portátil al 125 %, monitor, ventana chica, monitor grande, ultraancho y vertical. Con el nombre de un tamaño al final dibuja solo ese, y con `aparatos`, una lámina con todos.
 
 ```powershell
 .\build\gsc_tests.exe cpu 10
@@ -164,5 +169,6 @@ El primero pasa un WAV por un preset. El segundo anota qué interfaces de audio 
 
 ## Documentos
 
+- [docs/APARATOS.md](docs/APARATOS.md): cada aparato con la marca y el modelo que lo inspiran.
 - [PLAN.md](PLAN.md): decisiones, fases y riesgos.
 - [THIRD_PARTY.md](THIRD_PARTY.md): componentes y licencias.

@@ -86,7 +86,7 @@ void StageView::paint (Graphics& g)
 {
     backdrop.paint (g, getLocalBounds()); const auto scene = rig.sceneName (rig.scene()); const bool named = scene.isNotEmpty() && rig.footMode() != FootMode::presets; const auto code = presetCode (rig.currentIndex()), preset = rig.name() + (rig.isModified() ? " *" : "");
     // Arriba, en pequeño, el preset; en grande, la escena si tiene nombre.
-    auto s = small; const auto tag = s.removeFromLeft (74).toFloat().withSizeKeepingCentre (74, 22); stage::body (g, tag, 11, colours::accent, true, colours::accent); g.setColour (stage::inkOn (colours::accent)); g.setFont (caps (11.5f)); g.drawText ("EN VIVO", tag, Justification::centred); s.removeFromLeft (14);
+    auto s = small; const auto tag = s.removeFromLeft (74).toFloat().withSizeKeepingCentre (74, 22); stage::body (g, tag, 11, colours::accent, true, colours::accent); g.setColour (stage::inkLit (colours::accent)); g.setFont (caps (11.5f)); g.drawText ("EN VIVO", tag, Justification::centred); s.removeFromLeft (14);
     g.setColour (colours::dim); g.setFont (text (16)); g.drawText ((named ? code + "   " + preset : "Escena " + Rig::sceneTag (rig.scene()) + (scene.isNotEmpty() ? u8 (" · ") + scene : String())), s, Justification::centredLeft, true);
     auto big = large.toFloat(); const float size = std::min (64.0f, big.getHeight() * 0.8f); const auto next_ = "Sigue  " + following(); const auto after = big.removeFromRight (std::min (big.getWidth() * 0.34f, GlyphArrangement::getStringWidth (text (17, true), next_) + 12)); if (! silent.isVisible()) { g.setColour (colours::next); g.setFont (text (17, true)); fitText (g, next_, after, Justification::centredRight); }
     const auto lead = named ? Rig::sceneTag (rig.scene()) : code; g.setFont (title (size * 0.86f)); g.setColour (named ? colours::accent : colours::good); const float lw = GlyphArrangement::getStringWidth (title (size * 0.86f), lead) + size * 0.32f; g.drawText (lead, big.removeFromLeft (lw), Justification::centredLeft);
@@ -94,8 +94,8 @@ void StageView::paint (Graphics& g)
     if (note.valid) { g.setColour (tuneColour (note, note.cents)); g.setFont (text (22, true)); g.drawText (note.name, needle.withX (needle.getX() - 58).withWidth (50).expanded (0, 6), Justification::centredRight); drawNeedle (g, needle.toFloat(), note, note.cents); }
     for (auto& [uid, r] : chips) if (auto* x = rig.find (uid))
     {
-        const bool on = x->block->on; const auto c = glow (*x->type); stage::body (g, r, r.getHeight() * 0.5f, on ? c : stage::control, on, on ? c : stage::mix (colours::line, c, 0.55f));
-        g.setColour (on ? stage::inkOn (c) : colours::dim); g.setFont (text (13.5f, true)); fitText (g, x->type->role == Role::join ? String ("Camino B") : u8 (x->type->shortName), r.reduced (9, 0), Justification::centred);
+        const bool on = x->block->on; const auto c = glow (*x->block); stage::body (g, r, r.getHeight() * 0.5f, on ? c : stage::control, on, on ? c : stage::mix (colours::line, c, 0.55f));
+        g.setColour (on ? stage::inkLit (c) : colours::dim); g.setFont (text (13.5f, true)); fitText (g, x->type->role == Role::join ? String ("Camino B") : faceName (*x->block), r.reduced (9, 0), Justification::centred);
     }
 }
 void StageView::mouseDown (const MouseEvent& e) { for (auto& [uid, r] : chips) if (r.contains (e.position)) if (auto* s = rig.find (uid)) { rig.setOn (uid, ! s->block->on); repaint(); return; } }

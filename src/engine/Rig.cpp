@@ -376,7 +376,7 @@ std::pair<int, int> Rig::section (int at) const noexcept
 
 std::uint32_t Rig::addBlock (const juce::String& typeId, int at, const juce::File& file, bool lower)
 {
-    const auto* type = findBlockType (typeId.toStdString()); const bool pair = type != nullptr && type->role != Role::normal;
+    const auto* type = findBlockType (typeId.upToFirstOccurrenceOf ("#", false, false).toStdString()); const int model = typeId.contains ("#") ? typeId.fromFirstOccurrenceOf ("#", false, false).getIntValue() : -1; const bool pair = type != nullptr && type->role != Role::normal;
     if (type == nullptr || ! canAdd (pair ? 2 : 1)) return 0;
     at = std::clamp (at, 0, (int) chain.size());
     if (pair && section (at).first >= 0) { notify ([] (auto& l) { l.rigMessage (u8 ("Dentro de un camino no se puede abrir otro")); }); return 0; }
@@ -385,6 +385,7 @@ std::uint32_t Rig::addBlock (const juce::String& typeId, int at, const juce::Fil
     {
         Slot s; s.uid = nextUid++; s.type = &t; s.lower = lower; s.foot = freeFoot (t); s.fixed = startsFixed (t);
         s.block = build (t, {}, engine.sampleRate(), &engine.shared, s.problem); s.block->uid = s.uid;
+        if (const int p = t.modelParam(); p >= 0 && model >= 0) { s.block->param[(size_t) p] = clampParam (t.params[(size_t) p], (float) model); s.block->prepare (engine.sampleRate(), kMaxBlockSize); }      // ya en su modelo, sin deslizarse desde otro
         for (int i = 0; i < kScenes; ++i) if (sceneUsed (i)) s.scenes[(size_t) i] = snapshot (*s.block);
         if (uid == 0) uid = s.uid;
         chain.insert (chain.begin() + where, std::move (s));

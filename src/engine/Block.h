@@ -25,6 +25,16 @@ struct ParamInfo
     bool stepped() const noexcept { return unit == Unit::choice || unit == Unit::toggle; }
 };
 
+// Un aparato concreto dentro de un tipo de bloque: el nombre que lleva aquí y de qué equipo real toma la idea.
+struct ModelInfo
+{
+    const char* name;
+    const char* maker;                      // marca
+    const char* gear;                       // modelo
+    const char* note;                       // qué lo distingue, en una frase
+    std::uint32_t body = 0, light = 0;      // colores propios; 0 = los del tipo
+};
+
 class Block;
 struct BlockType
 {
@@ -39,7 +49,11 @@ struct BlockType
     Role role = Role::normal;
     const char* stomp = nullptr;            // control que mueve el pedal al pisarlo, entre `rest` y `held`; si no hay, enciende y apaga
     float rest = 0, held = 1;
+    std::vector<ModelInfo> models {};       // con más de uno, los elige el control `modelId`
+    const char* modelId = nullptr;
     int indexOf (const char* paramId) const noexcept;
+    int modelParam() const noexcept { return modelId != nullptr ? indexOf (modelId) : -1; }
+    const ModelInfo* model (int i) const noexcept { return models.empty() ? nullptr : &models[(size_t) std::clamp (i, 0, (int) models.size() - 1)]; }
     int stompParam() const noexcept { return stomp != nullptr ? indexOf (stomp) : -1; }
 };
 
@@ -95,6 +109,7 @@ public:
     virtual void restore (const std::vector<float>&) {}
     virtual std::string status() const { return {}; }       // frase para el panel; vacía si no hay nada que contar
     bool engaged() const noexcept { const int i = type.stompParam(); return on.load (std::memory_order_relaxed) && (i < 0 || param[(size_t) i].load (std::memory_order_relaxed) == type.held); }     // luz del pulsador
+    const ModelInfo* model() const noexcept { const int i = type.modelParam(); return type.model (i < 0 ? 0 : (int) std::lround (param[(size_t) i].load (std::memory_order_relaxed))); }
     FileInfo file;
     double sampleRate() const noexcept { return sr; }
 

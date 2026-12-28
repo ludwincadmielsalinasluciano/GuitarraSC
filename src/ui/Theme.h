@@ -35,8 +35,16 @@ juce::Font caps (float height);                        // rótulos en mayúscula
 bool showsFocus (const juce::Component&);              // el aro de foco solo se ve al moverse con Tab, no al hacer clic
 void setKeyboardNavigation (bool);
 juce::String upper (const juce::String&);              // mayúsculas también para á, é, í, ó, ú, ü y ñ
-juce::Colour enamel (const BlockType&);                // color de carcasa de cada bloque
-juce::Colour glow (const BlockType&);                  // el mismo color, vivo, para usarlo sobre negro
+juce::Colour enamel (const BlockType&, const ModelInfo* = nullptr);      // color de carcasa de cada aparato
+juce::Colour glow (const BlockType&, const ModelInfo* = nullptr);        // el mismo color, vivo, para usarlo sobre negro
+inline juce::Colour enamel (const Block& b) { return enamel (b.type, b.model()); }
+inline juce::Colour glow (const Block& b) { return glow (b.type, b.model()); }
+juce::String deviceName (const BlockType&, const ModelInfo*);            // el nombre que lleva aquí: «Verde», «Campana»…
+juce::String deviceName (const Block&);
+juce::String faceName (const Block&);                                    // el mismo, tan corto como para caber en la carcasa
+juce::String gearName (const ModelInfo&);                                // modelo real, sin aclaraciones: «TS808 Tube Screamer»
+juce::String inspiration (const ModelInfo&, bool whole = false);         // marca y modelo: «Ibanez TS808 Tube Screamer»
+juce::String inspiration (const Block&);                                 // vacía si el sonido sale de un archivo tuyo
 const char* modeName (FootMode);
 juce::String presetCode (int index);                   // 1A a 1H, 2A…: banco y pulsador
 juce::String formatValue (const ParamInfo&, float);

@@ -96,6 +96,22 @@ Falta comprobar con una guitarra real: el tono de los presets de fábrica se niv
 
 - Para no pasarse se quitó el halo ancho detrás de cada aparato, los medidores guardan sus luces ya dibujadas y cada cuadro repinta solo la zona que cambia.
 
+### Sonido menos artificial, más aparatos y noche (versión 0.4.0)
+
+- **Por qué sonaba artificial.** Las distorsiones generaban espejos (notas falsas) a solo 26-34 dB de la nota, las cabinas eran curvas demasiado lisas y las reverbs tardaban en llenarse. Medido con el mismo método antes y ahora:
+
+| Medida | 0.3.0 | 0.4.0 |
+|---|---|---|
+| Espejos de overdrive, distorsión y fuzz al máximo, frente a la nota | −34, −26 y −29 dB | −68, −62 y −63 dB |
+| Relieve fino de la cabina, 200 Hz a 6 kHz | 0.5 a 0.7 dB | 1.2 a 1.4 dB |
+| Densidad de ecos de la placa a los 25 ms (1 es ruido natural) | 0.14 | 0.86 |
+
+- **Catálogo.** Cada bloque tiene una lista de modelos (`ModelInfo` en `src/engine/Block.h`) con nombre propio, marca, modelo, descripción y colores. La interfaz, las pruebas y `docs/APARATOS.md` salen de esa lista. Los nombres propios van en el aparato; la marca, solo como inspiración.
+- **Niveles.** `tests/igualar.py` mide cada modelo y escribe `src/dsp/Trims.h`, para que cambiar de uno a otro no cambie el volumen. Se vuelve a pasar cuando se agrega o se toca un modelo.
+- **Compatibilidad.** No cambian los identificadores ni el orden de los parámetros. Los presets anteriores abren igual, aunque su sonido sí cambia porque los circuitos son nuevos.
+- **Noche.** `src/ui/StageStyle.h` ya no es la misma copia que la de PianoSC: fondo casi negro y lo encendido como vidrio teñido. Al traer cambios de una a otra hay que conservar esa diferencia.
+- Dibujar la ventana cuesta lo mismo que antes: 26 % de un núcleo tocando y 19 % en vivo.
+
 ### Fase 3. Con guitarra e interfaz reales
 
 - Medir latencia de ida y vuelta por interfaz y ajustar los presets de fábrica de oído.

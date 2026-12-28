@@ -16,7 +16,7 @@ Board::Pad Board::describe (int i) const
     if (rig.footMode() == FootMode::scenes)
     {
         p.on = i == rig.scene(); p.used = rig.sceneUsed (i); p.next = i == nextScene (rig); p.tag = Rig::sceneTag (i); p.name = rig.sceneName (i); p.colour = colours::accent; if (p.name.isEmpty()) p.name = p.used ? "Escena " + p.tag : u8 ("Vacía");
-        if (p.used) for (auto& s : rig.slots()) if (s.type->role == Role::normal) { const auto& kept = s.scenes[(size_t) i]; p.lights.push_back ({ glow (*s.type), p.on || s.fixed || ! kept.has_value() ? s.block->on.load() : kept->on }); }      // qué bloques suenan en ella
+        if (p.used) for (auto& s : rig.slots()) if (s.type->role == Role::normal) { const auto& kept = s.scenes[(size_t) i]; p.lights.push_back ({ glow (*s.block), p.on || s.fixed || ! kept.has_value() ? s.block->on.load() : kept->on }); }      // qué bloques suenan en ella
     }
     else if (rig.footMode() == FootMode::presets)
     {
@@ -25,8 +25,8 @@ Board::Pad Board::describe (int i) const
     }
     else
     {
-        p.tag = String (i + 1); const auto* s = p.slot = rig.onFoot (i); p.used = s != nullptr; p.colour = s != nullptr ? glow (*s->type) : colours::faint; p.name = s == nullptr ? String ("Sin asignar") : s->type->role == Role::join ? String ("Camino B") : u8 (s->type->name);
-        if (s != nullptr) { p.on = s->block->engaged(); if (s->block->file.loaded) p.note = u8 (s->block->file.title); }
+        p.tag = String (i + 1); const auto* s = p.slot = rig.onFoot (i); p.used = s != nullptr; p.colour = s != nullptr ? glow (*s->block) : colours::faint; p.name = s == nullptr ? String ("Sin asignar") : s->type->role == Role::join ? String ("Camino B") : s->type->models.size() > 1 ? deviceName (*s->block) : u8 (s->type->name);
+        if (s != nullptr) { p.on = s->block->engaged(); p.note = s->block->file.loaded ? u8 (s->block->file.title) : s->type->role == Role::normal ? inspiration (*s->block) : String(); if (s->type->models.size() > 1) p.tag << u8 ("  ·  ") << u8 (s->type->name); }
     }
     return p;
 }
@@ -63,7 +63,7 @@ void Board::paint (Graphics& g)
 {
     for (int i = 0; i < (int) pads.size(); ++i) if (g.clipRegionIntersects (pads[(size_t) i].expanded (12).getSmallestIntegerContainer())) { if (i < kFeet) paintPad (g, i); else paintSide (g, i); }
 }
-// Un pulsador es una placa de cristal gris con una franja de su color abajo. Encendido se llena de ese color, con el texto en negro:
+// Un pulsador es una placa de cristal casi negro con una franja de su color abajo. Encendido se tiñe de ese color y se le ilumina el filo:
 // en Pedales el del aparato, en Escenas cian porque es la elegida y en Presets verde porque es el que suena. La franja ámbar es la que sigue.
 void Board::paintPad (Graphics& g, int i)
 {
@@ -71,10 +71,10 @@ void Board::paintPad (Graphics& g, int i)
     const float tag = big ? std::clamp (high * 0.105f, 18.0f, 32.0f) : std::clamp (high * 0.125f, 15.0f, 22.0f), name = big ? std::clamp (high * 0.135f, 22.0f, 42.0f) : std::clamp (high * 0.15f, 17.0f, 27.0f), bar = big ? 6.0f : 4.0f, dot = big ? 13.0f : 9.0f;
     if (p.on) stage::glow (g, r, radius, p.colour, 0.55f + 0.45f * press, big ? 11.0f : 8.0f);
     const auto fill = p.on ? stage::mix (p.colour, Colours::white, 0.55f * press + (lift ? 0.12f : 0.0f)) : lift ? stage::controlHover : p.used ? stage::control : colours::panel; stage::body (g, r, radius, fill, p.on, p.on ? p.colour : p.used ? colours::line : stage::hairline, p.used ? 0.88f : 0.60f);
-    const auto ink = p.on ? stage::inkOn (p.colour) : p.used ? Colours::white : colours::faint, soft = p.on ? ink.withAlpha (0.78f) : p.used ? colours::dim : colours::faint, edge = p.next ? colours::next : rig.footMode() == FootMode::pedals ? p.colour : colours::dim;
+    const auto ink = p.on ? stage::inkLit (p.colour) : p.used ? Colours::white : colours::faint, soft = p.on ? ink.withAlpha (0.78f) : p.used ? colours::dim : colours::faint, edge = p.on ? p.colour : p.next ? colours::next : rig.footMode() == FootMode::pedals ? p.colour : colours::dim;
     if (hasMenu() && (lift || ! big)) { g.setColour (soft); g.fillPath (iconPath (Icon::more, Rectangle<float> (15, 15).withCentre (dots (i).getCentre()))); }
 
-    auto in = r.reduced (big ? 22.0f : 15.0f, big ? 20.0f : 11.0f); const auto strip = in.removeFromBottom (bar); if (! p.on) ledBar (g, strip, edge, ! p.used ? 0.0f : p.next ? 0.85f : rig.footMode() == FootMode::pedals ? 0.62f : 0.30f); in.removeFromBottom (big ? 14.0f : 8.0f);
+    auto in = r.reduced (big ? 22.0f : 15.0f, big ? 20.0f : 11.0f); const auto strip = in.removeFromBottom (bar); ledBar (g, strip, edge, p.on ? 1.0f : ! p.used ? 0.0f : p.next ? 0.85f : rig.footMode() == FootMode::pedals ? 0.62f : 0.30f); in.removeFromBottom (big ? 14.0f : 8.0f);
     if (p.slot != nullptr && p.slot->type->role == Role::normal && in.getWidth() > 150)
     {
         // El propio aparato, encendido o apagado igual que en la cadena.
@@ -83,14 +83,13 @@ void Board::paintPad (Graphics& g, int i)
     }
     if (! p.lights.empty() && in.getHeight() > tag + name + dot)
     {
-        // Sobre el relleno encendido, los puntos van en un hueco negro para que cada color se distinga.
-        const auto row = in.removeFromBottom (dot); if (p.on) { g.setColour (colours::canvas.withAlpha (0.88f)); const float step = std::min (dot * 1.7f, row.getWidth() / (float) p.lights.size()), w = step * (float) p.lights.size() - (step - std::min (dot, step * 0.8f)); g.fillRoundedRectangle (row.withWidth (w).expanded (dot * 0.55f, dot * 0.42f), dot * 0.9f); }
+        const auto row = in.removeFromBottom (dot);
         lights (g, row, p.lights, dot);
     }
     const bool two = p.note.isNotEmpty() && in.getHeight() > tag * 1.25f + name * 1.3f + 18;
-    g.setColour (p.on ? ink : p.used ? stage::onDark (edge) : colours::faint); g.setFont (text (tag, true)); g.drawText (p.tag, in.removeFromTop (tag * 1.25f), Justification::centredLeft);
+    g.setColour (p.used ? stage::onDark (edge) : colours::faint); g.setFont (text (tag, true)); fitText (g, p.tag, in.removeFromTop (tag * 1.25f), Justification::centredLeft);
     g.setColour (ink); g.setFont (title (std::min (name, in.getHeight() * 0.8f))); const auto line = in.removeFromTop (two ? name * 1.3f : std::min (in.getHeight(), name * 2.6f)); fitText (g, p.name, line, Justification::topLeft, two ? 1 : 2);
-    if (two) { const float size = big ? std::clamp (high * 0.055f, 15.0f, 21.0f) : 12.5f; g.setColour (soft); g.setFont (text (size)); fitText (g, p.note, in.removeFromTop (size * 1.5f), Justification::centredLeft); }
+    if (two) { const float size = big ? std::clamp (high * 0.055f, 15.0f, 21.0f) : 13.5f; g.setColour (soft); g.setFont (text (size)); fitText (g, p.note, in.removeFromTop (size * 1.5f), Justification::centredLeft); }
 }
 // A la derecha, el modo de la pedalera y el tempo, que late en magenta como el click de SecuenciasSC.
 void Board::paintSide (Graphics& g, int i)
@@ -121,7 +120,7 @@ void Board::menu (int i)
 {
     const auto area = localAreaToGlobal (pads[(size_t) i].toNearestInt()); if (rig.footMode() == FootMode::scenes) { if (onSceneMenu) onSceneMenu (i, area); return; }
     PopupMenu m; m.addSectionHeader ("Pulsador " + String (i + 1)); const auto* now = rig.onFoot (i);
-    for (auto& s : rig.slots()) if (s.type->role != Role::split) m.addItem ((s.type->role == Role::join ? String ("Camino B") : u8 (s.type->name)) + (s.foot >= 0 && s.foot != i ? "  (" + String (s.foot + 1) + ")" : String()), true, now != nullptr && now->uid == s.uid, [this, uid = s.uid, i] { rig.setFoot (uid, i); });
+    for (auto& s : rig.slots()) if (s.type->role != Role::split) m.addItem ((s.type->role == Role::join ? String ("Camino B") : deviceName (*s.block)) + (s.foot >= 0 && s.foot != i ? "  (" + String (s.foot + 1) + ")" : String()), true, now != nullptr && now->uid == s.uid, [this, uid = s.uid, i] { rig.setFoot (uid, i); });
     m.addSeparator(); m.addItem ("Ninguno", now != nullptr, now == nullptr, [this, i] { if (const auto* s = rig.onFoot (i)) rig.setFoot (s->uid, -1); }); m.showMenuAsync (PopupMenu::Options().withTargetComponent (*this).withTargetScreenArea (area));
 }
 
@@ -141,7 +140,7 @@ void LevelCard::Fader::paint (Graphics& g)
     g.setColour (stage::meterBlack); g.fillRoundedRectangle (rail, 2.5f); g.setColour (colours::line); g.drawRoundedRectangle (rail, 2.5f, 1); g.setColour (colour); g.fillRoundedRectangle (Rectangle<float> (3, bottom - y).withPosition (x - 1.5f, y), 1.5f);
     // Tapa de cristal con el color del canal en el centro.
     const auto cap = Rectangle<float> (24, 18).withCentre ({ x, y }); g.setColour (Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (cap.translated (0, 2), 7); const auto lift = [over] (uint32 a, uint32 b) { return Colour (over ? b : a); };
-    ColourGradient metal (lift (0xff667089, 0xff8e9ab6), 0, cap.getY(), lift (0xff444d61, 0xff66718a), 0, cap.getBottom(), false); metal.addColour (0.42, lift (0xff3a4152, 0xff515b72)); metal.addColour (0.60, lift (0xff2d3442, 0xff434c60)); g.setGradientFill (metal); g.fillRoundedRectangle (cap, 7);
+    ColourGradient metal (lift (0xff4a5265, 0xff707a92), 0, cap.getY(), lift (0xff2f3645, 0xff4a5367), 0, cap.getBottom(), false); metal.addColour (0.42, lift (0xff282e3a, 0xff3d4557)); metal.addColour (0.60, lift (0xff1e232d, 0xff323948)); g.setGradientFill (metal); g.fillRoundedRectangle (cap, 7);
     ColourGradient edge (Colours::white.withAlpha (0.85f), cap.getTopLeft(), Colours::white.withAlpha (0.50f), cap.getBottomRight(), false); edge.addColour (0.45, Colours::white.withAlpha (0.12f)); g.setGradientFill (edge); g.drawRoundedRectangle (cap.reduced (0.5f), 7, 1);
     g.setColour (stage::onDark (colour)); g.fillRoundedRectangle (cap.withSizeKeepingCentre (14, 3), 1.5f);
     if (showsFocus (*this)) { g.setColour (Colours::white); g.drawRoundedRectangle (cap.expanded (2), 9, 1.2f); }
@@ -151,19 +150,19 @@ void LevelCard::resized()
     auto r = getLocalBounds().reduced (9, 0); r.removeFromTop (34); value.setBounds (r.removeFromTop (28)); r.removeFromTop (6); r.removeFromBottom (9); button.setBounds (r.removeFromBottom (30)); r.removeFromBottom (8);
     fader.setBounds (r.removeFromLeft (28)); auto m = r.removeFromRight (input ? 9 : 17).withTrimmedTop (6).withTrimmedBottom (6); if (input) left.setBounds (m); else { left.setBounds (m.removeFromLeft (7)); right.setBounds (m.removeFromRight (7)); }
 }
-// Un canal como los de SecuenciasSC: la cabecera llena de su color mientras pasa sonido (lima la guitarra, verde la salida) y gris, con solo la franja, si está cortado.
+// Un canal como los de SecuenciasSC: la cabecera teñida de su color mientras pasa sonido (lima la guitarra, verde la salida) y gris, con solo la franja, si está cortado.
 void LevelCard::paint (Graphics& g)
 {
     const auto r = getLocalBounds().toFloat(); const bool hot = left.isClipping() || right.isClipping(), open = isOpen(); const auto own = input ? colours::guitar : colours::good, tint = hot ? colours::danger : own; const auto head = r.withHeight (28);
-    const auto glass = hot || open ? stage::mix (colours::panel, tint, 0.14f) : colours::panel; if (left.getBounds().getUnion (right.isVisible() ? right.getBounds() : left.getBounds()).expanded (2).contains (g.getClipBounds())) { stage::fill (g, r, 14, glass); return; }      // solo se movió el medidor
+    const auto glass = hot || open ? stage::mix (colours::panel, tint, 0.05f) : colours::panel; if (left.getBounds().getUnion (right.isVisible() ? right.getBounds() : left.getBounds()).expanded (2).contains (g.getClipBounds())) { stage::fill (g, r, 14, glass); return; }      // solo se movió el medidor
     stage::body (g, r, 14, glass, false, selected ? colours::accent : hot || open ? tint.withAlpha (0.55f) : colours::line);
     {
         const Graphics::ScopedSaveState save (g); g.reduceClipRegion (head.toNearestInt()); const auto cap = r.reduced (1);
-        if (hot || open) { g.setGradientFill (ColourGradient (stage::mix (tint, Colours::white, 0.28f), 0, 0, tint, 0, head.getBottom(), false)); g.fillRoundedRectangle (cap, 13); }
+        if (hot || open) { g.setGradientFill (ColourGradient (stage::mix (colours::panel, tint, 0.42f), 0, 0, stage::mix (colours::panel, tint, 0.20f), 0, head.getBottom(), false)); g.fillRoundedRectangle (cap, 13); g.setColour (tint); g.fillRect (head.withTop (head.getBottom() - 1.6f)); }
         else { g.setColour (stage::off); g.fillRoundedRectangle (cap, 13); g.reduceClipRegion (head.withHeight (4).toNearestInt()); g.setColour (tint); g.drawRoundedRectangle (cap.reduced (1), 13, 2); }
     }
     if (selected) { g.setColour (colours::accent); g.drawRoundedRectangle (r.reduced (1), 13, 2); }
-    g.setColour (hot || open ? stage::inkOn (tint) : colours::dim); g.setFont (text (13, true)); g.drawText (input ? "Entrada" : "Salida", head, Justification::centred);
+    g.setColour (hot || open ? stage::inkLit (tint) : colours::dim); g.setFont (text (13, true)); g.drawText (input ? "Entrada" : "Salida", head, Justification::centred);
     inset (g, value.getBounds().toFloat(), 14, colours::line); g.setFont (text (11.5f)); const int step = getHeight() > 230 ? 1 : 2; int k = 0;
     for (double v = info.max; v >= info.min - 0.1; v -= input ? 12 : (v > 11 ? 12 : 10), ++k) { if (k % step != 0 && v != 0.0) continue; const float y = (float) fader.getY() + fader.yOf (v); g.setColour (v == 0.0 ? colours::ivory : colours::dim); g.drawText (String (roundToInt (v)).replace ("-", u8 ("−")), Rectangle<float> ((float) fader.getRight() + 1, y - 7, 24, 14), Justification::centredLeft); }
 }
@@ -185,8 +184,8 @@ void SceneButton::paintButton (Graphics& g, bool over, bool down)
 {
     const auto r = getLocalBounds().toFloat().reduced (0.5f); const bool on = getToggleState(), used = rig.sceneUsed (index); const auto c = colours::accent;
     stage::body (g, r, 9, on ? c : over || down ? stage::controlHover : used ? stage::control : colours::panel, on, on ? c : used ? colours::line : stage::hairline, used ? 0.88f : 0.60f);
-    const bool next = index == nextScene (rig); if (used && ! on) ledBar (g, Rectangle<float> (10, 2.5f).withCentre ({ r.getCentreX(), r.getBottom() - 5 }), next ? colours::next : colours::dim, next ? 0.85f : 0.45f); if (showsFocus (*this)) { g.setColour (on ? colours::canvas : Colours::white); g.drawRoundedRectangle (r.reduced (2), 7, 1.2f); }
-    g.setColour (on ? stage::inkOn (c) : used ? Colours::white : colours::faint); g.setFont (gsc::text (14, true)); g.drawText (Rig::sceneTag (index), getLocalBounds().withTrimmedBottom (used && ! on ? 4 : 0), Justification::centred);
+    const bool next = index == nextScene (rig); if (used && ! on) ledBar (g, Rectangle<float> (10, 2.5f).withCentre ({ r.getCentreX(), r.getBottom() - 5 }), next ? colours::next : colours::dim, next ? 0.85f : 0.45f); if (showsFocus (*this)) { g.setColour (Colours::white); g.drawRoundedRectangle (r.reduced (2), 7, 1.2f); }
+    g.setColour (on ? stage::inkLit (c) : used ? Colours::white : colours::faint); g.setFont (gsc::text (14, true)); g.drawText (Rig::sceneTag (index), getLocalBounds().withTrimmedBottom (used && ! on ? 4 : 0), Justification::centred);
 }
 ModeSwitch::ModeSwitch (Rig& r) : rig (r)
 {

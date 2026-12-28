@@ -19,7 +19,7 @@ public:
     void openTab (int t) { setTab (t); }                // 0 presets, 1 NAM, 2 IR, 3 bloques
 private:
     enum Tab { tabPresets, tabNam, tabIr, tabBlocks };
-    struct Row { juce::String text, detail, drag; int index = -1; bool header = false; const BlockType* type = nullptr; juce::File file; std::vector<std::pair<juce::Colour, bool>> blocks; };
+    struct Row { juce::String text, detail, drag; int index = -1; bool header = false; const BlockType* type = nullptr; int model = 0; juce::File file; std::vector<std::pair<juce::Colour, bool>> blocks; };
     void setTab (int);
     void hover (int row) { if (row == hovered) return; const int old = std::exchange (hovered, row); list.repaintRow (old); list.repaintRow (row); }
     void import();
@@ -31,10 +31,12 @@ private:
     juce::String getTooltipForRow (int) override;
     juce::String getNameForRow (int r) override { return juce::isPositiveAndBelow (r, (int) rows.size()) ? rows[(size_t) r].text : juce::String(); }
     void activate (int);
-    const juce::Image& picture (const BlockType&);
+    const juce::Image& picture (const BlockType&, int model);
+    void setFilter (int);
     Rig& rig; int tab = tabPresets; std::vector<Row> rows;
     juce::OwnedArray<BarButton> tabs; juce::TextEditor search; juce::ListBox list; BarButton first { "" }, second { "" }, close { {}, "Cerrar la biblioteca", Icon::close };
-    std::map<const BlockType*, juce::Image> pictures; int hovered = -1;
+    juce::OwnedArray<BarButton> filters; int filter = 0;                                       // en Bloques: todos o una familia
+    std::map<std::pair<const BlockType*, int>, juce::Image> pictures; int hovered = -1;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 } // namespace gsc

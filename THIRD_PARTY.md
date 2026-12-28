@@ -20,4 +20,8 @@
 
 El repositorio todavía no tiene archivo `LICENSE`: es una decisión del autor.
 
+## Marcas
+
+La aplicación nombra marcas y modelos (Fender, Marshall, Vox, Mesa/Boogie, BOSS, Ibanez, Electro-Harmonix, MXR y las demás de `docs/APARATOS.md`) solo para decir en qué equipo se inspira cada aparato. Pertenecen a sus dueños, que no tienen relación con GuitarraSC ni lo respaldan. Los aparatos son circuitos calculados: no salen de medir esos equipos ni usan sus logotipos. Antes de vender o repartir el programa conviene revisar este uso con alguien que sepa de marcas.
+
 VST es una marca de Steinberg Media Technologies GmbH. Los amplificadores, cabinas, presets y gráficos de GuitarraSC son propios. No incluye capturas NAM ni respuestas de cabina de terceros.

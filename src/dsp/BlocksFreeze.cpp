@@ -90,9 +90,10 @@ private:
 std::vector<BlockType> freezeBlocks()
 {
     return {
-        { "sostener", "Sostener", "Sost", "Deja sonando el acorde que tocas, como un colchón. Pisa otra vez para soltarlo.", Group::time, FileKind::none,
+        withModels ({ "sostener", "Sostener", "Sost", "Deja sonando el acorde que tocas, como un colchón. Pisa otra vez para soltarlo.", Group::time, FileKind::none,
           { { "sostener", "Sostener el acorde", 0, 1, 0, Unit::toggle, 0, {}, true }, { "nivel", "Nivel", -30, 6, -4, Unit::dB }, { "entrada", "Entrada", 20, 4000, 350, Unit::ms, 500 },
             { "caida", "Caída al soltar", 0.2f, 15, 3, Unit::seconds, 3 }, { "tono", "Tono", 0, 10, 5 }, { "movimiento", "Movimiento", 0, 10, 4 } }, maker<Freeze>(), Role::normal, "sostener", 0, 1 },
+          { { "Sostener", "Electro-Harmonix", "Freeze", "Congela el sonido mientras tocas encima." } }),
     };
 }
 } // namespace gsc

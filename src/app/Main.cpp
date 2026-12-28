@@ -229,6 +229,9 @@ private:
                 target->mouseDown (mouse (origin)); for (int i = 1; i <= 8; ++i) target->mouseDrag (mouse (origin + (end - origin) * ((float) i / 8))); shot ("20-arrastrar", 1240, 780); target->mouseUp (mouse (end));
                 String order; for (auto& x : r.slots()) order << (x.lower ? "b:" : "") << x.type->id << " "; require (order == "separar amp cabina b:overdrive b:compresor b:amp b:cabina unir reverb ", "arrastrar el compresor al camino B");
             }
+            {   // Al cambiar de aparato, el panel se pone el nombre y el color del nuevo.
+                preset ("Metal en V"); pick ("amp"); shot ("25-ampli", 1240, 780); pick ("eq5"); shot ("26-grafico", 1240, 780); pick ("amp"); const auto uid = v.selected().uid; r.setParam (uid, 0, 9); for (int i = 0; i < 4; ++i) v.tick(); require (v.panelForTest().shownTitle() == "Naranja", "el panel cambia con el aparato"); shot ("27-otro-ampli", 1240, 780);
+            }
             preset ("Dos amplis en estéreo"); while (r.canAdd()) r.addBlock ("eq", 3, {}, r.slots().size() % 2 == 0); shot ("19-caminos-llenos", 1040, 660);
             {   // Teclas y pulsadores: el número pisa el pulsador que se ve; con un panel abierto, elige escena.
                 preset ("Dos amplis en estéreo"); v.selectForTest ({}); r.setFootMode (gsc::FootMode::pedals); const auto* foot = r.onFoot (0); const bool was = foot != nullptr && foot->block->on; v.keyPressed (KeyPress ('1', {}, '1')); require (foot != nullptr && foot->block->on != was && r.scene() == 0, "la tecla 1 pisa el pulsador 1");
@@ -237,7 +240,7 @@ private:
                 v.foldForTest(); require (! v.boardForTest().isVisible(), "la pedalera se oculta"); v.keyPressed (KeyPress ('3', {}, '3')); require (r.scene() == 2, "con la pedalera oculta, la tecla 3 elige la escena 3"); shot ("24-oculta", 1240, 780); v.foldForTest(); require (v.boardForTest().isVisible(), "y vuelve a mostrarse");
             }
         }
-        lib.deleteRecursively(); return written == 24 ? 0 : 1;
+        lib.deleteRecursively(); return written == 27 ? 0 : 1;
     }
 
     std::unique_ptr<gsc::Look> look; std::unique_ptr<PropertiesFile> settings; std::unique_ptr<gsc::Engine> engine; std::unique_ptr<gsc::Rig> rig; std::unique_ptr<AudioHost> audio; std::unique_ptr<Window> window;

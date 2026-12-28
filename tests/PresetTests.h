@@ -29,6 +29,10 @@ inline void presetTests()
         r.selectScene (3); check (std::abs (r.find (od)->block->param[0] - 7) < 1e-3, "una escena nueva copia la actual");
         // Editar la cadena.
         const auto n = r.slots().size(); const auto id = r.addBlock ("fuzz", 0); check (r.slots().size() == n + 1 && r.slots()[0].uid == id, "agrega al principio"); r.moveBlock (id, 3); check (r.slots()[3].uid == id, "mueve"); const auto copy = r.duplicateBlock (id); check (r.slots()[4].uid == copy, "duplica"); r.removeBlock (id); r.removeBlock (copy); check (r.slots().size() == n && r.isModified(), "elimina");
+        // Un bloque puede pedirse ya con su aparato: «tipo#número».
+        const auto fifth = r.addBlock ("overdrive#4", 0); check (fifth != 0 && std::string (r.find (fifth)->block->model()->maker) == "BOSS" && std::string (r.find (fifth)->block->model()->name) == "Amarillo", "overdrive#4 es el quinto"); { const auto twin = r.duplicateBlock (fifth); check (r.find (twin)->block->model() == r.find (fifth)->block->model(), "la copia conserva el aparato"); r.removeBlock (twin); }
+        { const auto json = r.toJson(); Rig again (e, root, nullptr); again.loadJson (json, true); check (std::string (again.slots()[0].block->model()->name) == "Amarillo", "el preset recuerda el aparato"); } r.removeBlock (fifth);
+        { const auto far = r.addBlock ("fuzz#99", 0); check (r.find (far)->block->model() == &r.find (far)->type->models.back(), "un número de más se queda en el último"); r.removeBlock (far); }
         while (r.canAdd()) r.addBlock ("eq", 0);
         check (r.addBlock ("eq", 0) == 0 && (int) r.slots().size() == kMaxBlocks, "respeta el máximo de bloques");
         // MIDI: aprender, mover, alternar, Program Change.

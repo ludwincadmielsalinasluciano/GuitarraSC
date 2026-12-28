@@ -35,6 +35,7 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void poll();
+    std::function<void()> onPick;        // clic en el aparato, fuera del pulsador: elegir otro modelo
 private:
     juce::Rectangle<float> art() const;
     Rig& rig; std::uint32_t uid; std::vector<float> seen;
@@ -50,6 +51,7 @@ public:
     void poll();
     void paint (juce::Graphics&) override;
     void resized() override;
+    const juce::String& shownTitle() const noexcept { return title; }
     std::function<void()> onOpenAudio, onClose;
     std::function<void (int)> onStep;
 private:
@@ -64,12 +66,13 @@ private:
     Binding bindParam (std::uint32_t, int);
     static Binding bindAtomic (std::atomic<float>&);
     void chooseFile();
+    void chooseModel (juce::Component& near);
     void stepFile (int);
     void layoutFields (Section&, juce::Rectangle<int>);
     void layoutKnobs (juce::Rectangle<int>, int maxRows);
 
     Rig& rig; const bool standalone; Selection selection;
-    juce::String title, subtitle, fileLine, warning; juce::Colour tint;
+    juce::String title, kind, origin, subtitle, fileLine, warning; juce::Colour tint; const ModelInfo* shownModel = nullptr; bool graphic = false;
     juce::Rectangle<int> nameBox, helpBox, deviceBox, fileBox, strip; bool status = false; Role role = Role::normal; int place = 0, total = 0;
     juce::String powerText (bool on) const { return role == Role::join ? (on ? "A y B" : "Solo A") : on ? "Encendido" : "Apagado"; }
     std::vector<Section> sections;

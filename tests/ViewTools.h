@@ -58,6 +58,22 @@ inline int draw (const File& dir, const String& only)
         b.rig.setFootMode (gsc::FootMode::pedals); shot ("2-pedales"); b.pick ("delay"); shot ("3-panel"); b.view.selectForTest ({}); b.view.setLibrary (true); shot ("4-biblioteca"); b.view.setLibrary (false, 0);
         b.view.setPage (Page::stage); shot ("5-en-vivo"); b.rig.setFootMode (gsc::FootMode::presets); shot ("6-en-vivo-presets"); b.view.setPage (Page::tuner); shot ("7-afinador"); b.view.setPage (Page::audio); shot ("8-audio"); b.view.setPage (Page::rig);
         b.preset ("Ritmo moderno"); b.pick ("eq"); shot ("9-ecualizador"); b.engine.inputEnabled = false; b.preset ("Dos amplis en estéreo"); b.view.selectForTest ({}); shot ("10-caminos"); b.engine.inputEnabled = true;
+        b.preset ("Metal en V"); b.pick ("amp"); shot ("12-ampli"); b.pick ("eq5"); shot ("13-grafico"); b.view.selectForTest ({}); b.view.setLibrary (true, 3); shot ("14-bloques"); b.view.setLibrary (false, 0); b.preset ("Bajo de estadio"); b.pick ("cabina"); shot ("15-cabina");
+    }
+    if (only.isEmpty() || only == "aparatos")
+    {   // Todos los aparatos del catálogo, para ver de un vistazo que cada uno se distingue y lleva su marca y modelo.
+        constexpr int cell = 176, high = 214, across = 11; int n = 0; for (auto& t : gsc::blockTypes()) if (t.role == gsc::Role::normal) n += (int) std::max<size_t> (1, t.models.size());
+        Image img (Image::RGB, cell * across, high * ((n + across - 1) / across), true); int k = 0;
+        {
+        Graphics g (img); g.fillAll (gsc::colours::canvas);
+        for (auto& t : gsc::blockTypes()) if (t.role == gsc::Role::normal) for (int i = 0; i < (int) std::max<size_t> (1, t.models.size()); ++i, ++k)
+        {
+            gsc::Slot s; s.type = &t; s.block = t.create (t); if (const int m = t.modelParam(); m >= 0) s.block->param[(size_t) m] = (float) i; s.block->on = k % 7 != 6; s.block->prepare (48000, 128); constexpr float h = 150; const float w = gsc::DeviceArt::width (t, h);
+            const auto r = juce::Rectangle<float> ((float) (cell * (k % across)), (float) (high * (k / across)), cell, high); gsc::DeviceArt::draw (g, juce::Rectangle<float> (w, h).withCentre ({ r.getCentreX(), r.getY() + 12 + h * 0.5f }), s, false);
+            g.setColour (Colours::white); g.setFont (gsc::text (11.5f)); g.drawFittedText (gsc::inspiration (*s.block), r.withTop (r.getBottom() - 42).toNearestInt().reduced (6, 0), Justification::centred, 2, 0.8f);
+        }
+        }
+        const auto file = dir.getChildFile ("aparatos.png"); file.deleteFile(); FileOutputStream o (file); if (o.openedOk() && PNGImageFormat().writeImageToStream (img, o)) ++written;
     }
     if (only.isEmpty() || only == "menus")
     {   // Un menú y un diálogo, dibujados con las mismas funciones que usan las ventanas de verdad.
